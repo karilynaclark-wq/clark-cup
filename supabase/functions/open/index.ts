@@ -15,8 +15,10 @@
 const ROUTES: Record<string, string> = {
   home:            'clarkcup:///',
   'photo-contest': 'clarkcup:///photo-contest',
-  leaderboard:     'clarkcup:///leaderboard',
+  leaderboard:     'clarkcup:///my-points',   // retired route; kept for old pushes
   points:          'clarkcup:///my-points',
+  cup:             'clarkcup:///my-points',
+  knowledge:       'clarkcup:///memories',
 };
 
 Deno.serve((req) => {

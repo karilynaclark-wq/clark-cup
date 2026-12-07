@@ -226,6 +226,7 @@ export default function HomeScreen() {
   const [addEventModal,    setAddEventModal]    = useState(false);
   const [standing,         setStanding]         = useState<{ place: number; tied: boolean; points: number; ahead: FamilyMember | null } | null>(null);
   const [dadsStuff,        setDadsStuff]        = useState(false);
+  const [hideRanks,        setHideRanks]        = useState(false);
   const [dadsCount,        setDadsCount]        = useState(0);
   const [showLater,        setShowLater]        = useState(false);
   const [newEventDate,     setNewEventDate]     = useState<Date>(new Date());
@@ -399,10 +400,12 @@ export default function HomeScreen() {
     if (!profile?.family_id) return;
     (async () => {
       const [{ data: fam }, { count }] = await Promise.all([
-        supabase.from('families').select('dads_stuff').eq('id', profile.family_id).single(),
+        supabase.from('families').select('dads_stuff, hide_rankings_until').eq('id', profile.family_id).single(),
         supabase.from('dads_stuff_items').select('id', { count: 'exact', head: true }),
       ]);
       setDadsStuff(!!(fam as any)?.dads_stuff);
+      const until = (fam as any)?.hide_rankings_until as string | null;
+      setHideRanks(!!until && new Date().toISOString().slice(0, 10) <= until);
       setDadsCount(count ?? 0);
     })();
   }, [profile?.family_id]);
@@ -419,7 +422,7 @@ export default function HomeScreen() {
 
   // Where you stand, the moment the family's points have loaded.
   useEffect(() => {
-    if (standingShown || !profile || family.length === 0) return;
+    if (standingShown || hideRanks || !profile || family.length === 0) return;
     const sorted = [...family].sort((a, b) => b.total_points - a.total_points);
     const me = sorted.find((m) => m.id === profile.id);
     if (!me) return;

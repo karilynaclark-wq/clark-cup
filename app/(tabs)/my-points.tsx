@@ -120,6 +120,8 @@ export default function PointsScreen() {
   const { profile: myProfile, user, refreshProfile, familyName } = useAuth();
   const [flatRows,   setFlatRows]   = useState<FlatRow[]>([]);
   const [profiles,   setProfiles]   = useState<Profile[]>([]);
+  // Set while the family has chosen not to see where anyone stands.
+  const [hideUntil,  setHideUntil]  = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const [submitModal, setSubmitModal] = useState(false);
@@ -202,16 +204,18 @@ export default function PointsScreen() {
   };
 
   const fetchData = useCallback(async () => {
-    const [{ data: acts }, { data: profs }] = await Promise.all([
+    const [{ data: acts }, { data: profs }, { data: fam }] = await Promise.all([
       supabase
         .from('point_submissions')
         .select('*, profiles(username, avatar_url)')
         .order('submitted_at', { ascending: false }),
       supabase.from('profiles').select('*').order('username'),
+      supabase.from('families').select('hide_rankings_until').eq('id', myProfile?.family_id ?? '').maybeSingle(),
     ]);
     if (acts)  setFlatRows(buildFlatList(acts as ActivityItem[]));
     if (profs) setProfiles(profs as Profile[]);
-  }, []);
+    setHideUntil((fam as any)?.hide_rankings_until ?? null);
+  }, [myProfile?.family_id]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -383,6 +387,12 @@ export default function PointsScreen() {
 
   // The chart wants them tallest first; the rest of this screen wants
   // them by name, so sort a copy.
+  // Hidden while today is on or before the date, so it lifts by itself.
+  const rankingsHidden = !!hideUntil && new Date().toISOString().slice(0, 10) <= hideUntil;
+  const hiddenUntilLabel = hideUntil
+    ? new Date(hideUntil + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+    : '';
+
   const ranked = [...profiles].sort((a, b) => (b.total_points ?? 0) - (a.total_points ?? 0));
   const topPts = ranked[0]?.total_points ?? 0;
   const lowPts = ranked.length ? (ranked[ranked.length - 1].total_points ?? 0) : 0;
@@ -408,7 +418,28 @@ export default function PointsScreen() {
       </View>
 
       {/* ── WHERE EVERYONE STANDS ──────────────────────── */}
-      {ranked.length > 0 && (
+      {rankingsHidden && (
+        <View style={styles.chartCard}>
+          <View style={styles.hiddenBox}>
+            <Text style={styles.hiddenEmoji}>🤫</Text>
+            <Text style={styles.hiddenTitle}>Standings are hidden</Text>
+            <Text style={styles.hiddenBody}>
+              Nobody can see what place they are in until {hiddenUntilLabel}. Points are still
+              being counted, and everything below shows who scored what.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.historyLink}
+            onPress={() => router.push('/cup/history' as never)}
+            activeOpacity={0.6}>
+            <Text style={styles.historyIcon}>🏆</Text>
+            <Text style={styles.historyLabel}>Family Cup History</Text>
+            <Text style={styles.historyChevron}>›</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {!rankingsHidden && ranked.length > 0 && (
         <View style={styles.chartCard}>
           <View style={styles.barsArea}>
             {ranked.map((p, i) => {
@@ -751,6 +782,10 @@ const styles = StyleSheet.create({
   barDot:      { position: 'absolute', top: 22, alignSelf: 'center', width: 6, height: 6, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 3 },
   barName:     { fontSize: 11, fontWeight: '600', color: C.inkMid, textAlign: 'center' },
   barNameMe:   { color: C.ink, fontWeight: '800' },
+  hiddenBox:    { alignItems: 'center', paddingVertical: 14, paddingHorizontal: 6, marginBottom: 14 },
+  hiddenEmoji:  { fontSize: 30 },
+  hiddenTitle:  { fontSize: 17, fontWeight: '700', color: C.ink, marginTop: 10 },
+  hiddenBody:   { fontSize: 13, color: C.inkMid, lineHeight: 19, textAlign: 'center', marginTop: 6 },
   historyLink: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(28,26,22,0.07)' },
   historyIcon:    { fontSize: 14 },
   historyLabel:   { flex: 1, fontSize: 12, fontWeight: '600', color: C.ink, letterSpacing: 0.2 },

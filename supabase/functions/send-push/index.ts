@@ -325,7 +325,7 @@ Deno.serve(async (req) => {
       for (const s of list) {
         const what = describe(s);
         const key = `${s.points}|${what}`;
-        const g = byReason.get(key) ?? { points: s.points, what, names: [] };
+        const g = byReason.get(key) ?? { points: s.points, what, names: [] as string[] };
         const who = s.profiles?.username ?? 'Someone';
         if (!g.names.includes(who)) g.names.push(who);
         byReason.set(key, g);
@@ -384,6 +384,17 @@ Deno.serve(async (req) => {
       .not('family_id', 'is', null);
     if (error) return Response.json({ error: error.message }, { status: 500 });
 
+    // A family that has hidden its standings must not be told who just
+    // took the lead -- that push would undo the whole point of hiding
+    // the chart. Their snapshot still updates below, so when the hiding
+    // lifts nobody gets a burst about moves they missed.
+    const today = new Date().toISOString().slice(0, 10);
+    const { data: hidden } = await supabase
+      .from('families')
+      .select('id, hide_rankings_until')
+      .gte('hide_rankings_until', today);
+    const quiet = new Set((hidden ?? []).map((f: any) => f.id));
+
     const { data: snaps } = await supabase
       .from('rank_snapshots')
       .select('family_id, standings');
@@ -418,6 +429,10 @@ Deno.serve(async (req) => {
     for (const [familyId, members] of byFamily) {
       const now = rankOf(members);
       snapshots.push({ family_id: familyId, standings: now, updated_at: new Date().toISOString() });
+
+      // Standings hidden: the snapshot above still moves on, so when the
+      // hiding lifts nobody gets a burst about passes they never saw.
+      if (quiet.has(familyId)) continue;
 
       const before = previous.get(familyId);
       // First time we have seen this family: record where they stand and
@@ -466,7 +481,7 @@ Deno.serve(async (req) => {
       const r = await notifyEach(
         audience,
         () => message,
-        { label: 'See the standings', url: OPEN('leaderboard') },
+        { label: 'See the standings', url: OPEN('cup') },
       );
       sent += r.sent;
 
