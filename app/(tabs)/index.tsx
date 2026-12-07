@@ -80,6 +80,7 @@ type FeedItem = {
   who: string;           // display name
   what: string;          // the second line
   points?: number;       // only points rows show a number on the right
+  kind?: string;         // set on notification rows, so rank news can be held back
 };
 
 
@@ -226,7 +227,7 @@ export default function HomeScreen() {
   const [addEventModal,    setAddEventModal]    = useState(false);
   const [standing,         setStanding]         = useState<{ place: number; tied: boolean; points: number; ahead: FamilyMember | null } | null>(null);
   const [dadsStuff,        setDadsStuff]        = useState(false);
-  const [hideRanks,        setHideRanks]        = useState(false);
+  const [hideRanks,        setHideRanks]        = useState<boolean | null>(null);
   const [dadsCount,        setDadsCount]        = useState(0);
   const [showLater,        setShowLater]        = useState(false);
   const [newEventDate,     setNewEventDate]     = useState<Date>(new Date());
@@ -292,7 +293,7 @@ export default function HomeScreen() {
       // and photo deadlines would be the only notifications missing here.
       supabase
         .from('activity_events')
-        .select('id, created_at, title, body')
+        .select('id, created_at, title, body, kind')
         .order('created_at', { ascending: false })
         .limit(20),
     ]);
@@ -360,7 +361,7 @@ export default function HomeScreen() {
     }
 
     for (const n of (notified ?? []) as any[]) {
-      rows.push({ id: `nt-${n.id}`, at: n.created_at, who: n.title, what: n.body });
+      rows.push({ id: `nt-${n.id}`, at: n.created_at, who: n.title, what: n.body, kind: n.kind });
     }
 
     rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -422,7 +423,7 @@ export default function HomeScreen() {
 
   // Where you stand, the moment the family's points have loaded.
   useEffect(() => {
-    if (standingShown || hideRanks || !profile || family.length === 0) return;
+    if (standingShown || hideRanks !== false || !profile || family.length === 0) return;
     const sorted = [...family].sort((a, b) => b.total_points - a.total_points);
     const me = sorted.find((m) => m.id === profile.id);
     if (!me) return;
@@ -434,7 +435,7 @@ export default function HomeScreen() {
     const ahead = [...sorted].reverse().find((m) => m.total_points > me.total_points) ?? null;
     standingShown = true;
     setStanding({ place, tied, points: me.total_points, ahead });
-  }, [profile, family]);
+  }, [profile, family, hideRanks]);
 
   // Take the read mark once per visit and immediately move it to now. The
   // dots are drawn against the snapshot, so they stay put while you read
@@ -506,6 +507,10 @@ export default function HomeScreen() {
 
   const hoursLeft = (createdAt: string) =>
     Math.max(0, 48 - Math.floor((Date.now() - new Date(createdAt).getTime()) / 3600000));
+
+  const shownFeed = feed.filter(
+    (item) => !(hideRanks !== false && item.kind === 'rank_change'),
+  );
 
   // "Coming up" means the next month, plus anything already under way.
   // A rolling 30 days rather than the calendar month, so the section
@@ -790,15 +795,15 @@ export default function HomeScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>Activity Center</Text>
           <View style={styles.eventsCard}>
-            {feed.length === 0 && (
+            {shownFeed.length === 0 && (
               <View style={styles.eventItem}>
                 <Text style={styles.emptyText}>Nothing yet — be the first to score!</Text>
               </View>
             )}
-            {feed.map((item, i) => {
+            {shownFeed.map((item, i) => {
               const unread = !!seenAt && item.at > seenAt;
               return (
-                <View key={item.id} style={[styles.ptItem, i < feed.length - 1 && styles.eventBorder]}>
+                <View key={item.id} style={[styles.ptItem, i < shownFeed.length - 1 && styles.eventBorder]}>
                   {/* Always the same width, dot or no dot, so rows line up */}
                   <View style={styles.ptDotSlot}>{unread && <View style={styles.ptDotNew} />}</View>
                   <View style={styles.ptInfo}>
