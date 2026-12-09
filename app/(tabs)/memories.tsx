@@ -112,7 +112,6 @@ export default function Memories() {
   const [draft,    setDraft]    = useState('');
   const [asking,   setAsking]   = useState(false);
   const [turns,    setTurns]    = useState<Turn[]>([]);
-  const [prompts,  setPrompts]  = useState<string[]>([]);
   const [featured, setFeatured] = useState<Memory | null>(null);
   const [lastYear, setLastYear] = useState<Shot[]>([]);
   const [people,   setPeople]   = useState<{ name: string; n: number }[]>([]);
@@ -186,12 +185,11 @@ export default function Memories() {
     }
     setEvents(((evs ?? []) as any[]).map((e) => ({ ...e, photos: shotCounts.get(e.id) ?? 0 })));
 
-    // This week's suggestions and featured memory. Cached per week, so
-    // this only costs a Claude request for whoever opens it first.
+    // This week's featured memory, picked once a week and stored, so
+    // it cannot shuffle mid-week.
     if (all.length > 0) {
       const { data: wk } = await supabase.functions.invoke('memories', { body: { action: 'week' } });
       if (wk && (wk as any).week === thisWeek) {
-        setPrompts((wk as any).prompts ?? []);
         setFeatured(all.find((m) => m.id === (wk as any).memory_id) ?? null);
       }
     }
@@ -368,21 +366,6 @@ export default function Memories() {
             </View>
           )}
 
-          {/* ── Things worth asking ──────────────────────────── */}
-          {prompts.length > 0 && turns.length === 0 && (
-            <View style={styles.bubbles}>
-              {prompts.map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={styles.bubble}
-                  onPress={() => setDraft(p)}
-                  activeOpacity={0.7}>
-                  <Text style={styles.bubbleText}>{p}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
           {/* ── Memory of the week ───────────────────────────── */}
           {featured && (
             <View style={styles.box}>
@@ -515,11 +498,6 @@ const styles = StyleSheet.create({
 
   thinking:    { flexDirection: 'row', alignItems: 'center', gap: 8 },
   thinkingText:{ fontSize: 14, color: C.inkMid },
-
-  bubbles:      { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
-  bubble:       { backgroundColor: C.card, borderRadius: 18, paddingVertical: 9, paddingHorizontal: 14, borderWidth: 1, borderColor: C.border },
-  bubbleText:   { fontSize: 13, color: C.ink },
-
   box:          { backgroundColor: C.card, borderRadius: 18, padding: 18, marginTop: 12 },
   boxLabel:     { fontSize: 11, fontWeight: '700', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
   featuredBody: { fontSize: 15, color: C.ink, lineHeight: 22 },

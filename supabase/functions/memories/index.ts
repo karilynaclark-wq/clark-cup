@@ -199,102 +199,18 @@ Deno.serve(async (req) => {
 
     const featured = featurable[Math.floor(Math.random() * featurable.length)];
 
-    // Asking for a question on its own produced ones the records cannot
-    // answer -- "Where did Hufflepuff ride a camel?" when the caption says
-    // only that she rode one. So each suggestion has to come with the
-    // record it rests on and the exact words in that record that answer
-    // it, and anything whose evidence is not really there is dropped.
-    let prompts: string[] = [];
-    try {
-      const res = await client.messages.create({
-        model: MODEL,
-        max_tokens: 2048,
-        output_config: {
-          effort: 'low',
-          format: {
-            type: 'json_schema',
-            schema: {
-              type: 'object',
-              properties: {
-                suggestions: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      question: {
-                        type: 'string',
-                        description: 'Under about eight words, written the way someone talks.',
-                      },
-                      record_id: {
-                        type: 'string',
-                        description: 'The id of the one record that answers it, e.g. "memory:abc-123" or "contest:def-456".',
-                      },
-                      evidence: {
-                        type: 'string',
-                        description:
-                          'The words from that record that give the answer, copied EXACTLY, ' +
-                          'character for character. Not a paraphrase and not your own wording.',
-                      },
-                      answer: {
-                        type: 'string',
-                        description: 'The answer itself, in a few words.',
-                      },
-                    },
-                    required: ['question', 'record_id', 'evidence', 'answer'],
-                    additionalProperties: false,
-                  },
-                },
-              },
-              required: ['suggestions'],
-              additionalProperties: false,
-            },
-          },
-        },
-        system,
-        messages: [{
-          role: 'user',
-          content:
-            'Suggest six questions to offer this family as tappable prompts above their memory ' +
-            'search box.\n\n' +
-            'The hard rule: a question only counts if the answer is actually written in one ' +
-            'record. Before you write each one, find the record, copy the exact words that ' +
-            'answer it, and check those words really do answer it. If a record says someone ' +
-            'rode a camel but never says where, then "Where did they ride a camel?" is NOT ' +
-            'allowed — ask "Who rode a camel?" or leave it out. Watch the small words too: ' +
-            '"taught a seminar AT someone\'s gym" does not answer "who did they teach it WITH".\n\n' +
-            'Make them specific and inviting rather than broad — "What was Dad\'s fastest ' +
-            'triathlon?" not "Tell me about Dad" — and spread them across different people ' +
-            'and different kinds of thing. Six good ones; fewer if the records cannot support six.',
-        }],
-      });
-      const block = res.content.find((b: any) => b.type === 'text');
-      const out = JSON.parse((block as any).text);
-
-      // Loose matching, so punctuation or case does not throw out a good
-      // one -- but the words themselves have to be in that record.
-      const flatten = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      prompts = (out.suggestions ?? [])
-        .filter((sg: any) => {
-          const record = byId.get(String(sg.record_id ?? ''));
-          if (!record || !sg.question || !sg.evidence) return false;
-          return flatten(record).includes(flatten(sg.evidence));
-        })
-        .map((sg: any) => String(sg.question))
-        .slice(0, 4);
-    } catch (err) {
-      // Suggestions are a nicety. Losing them should not cost the family
-      // their memory of the week.
-      console.error('suggestions failed', err);
-    }
-
+    // The suggested questions were removed from the screen, so nothing
+    // is generated here any more: this action costs no Claude request,
+    // only the weekly pick below. The prompts column stays, empty, so
+    // the rows already written are left alone.
     await asUser.from('memory_week').insert({
       family_id: profile.family_id,
       week_start: monday,
       memory_id: featured.id,
-      prompts,
+      prompts: [],
     });
 
-    return Response.json({ week: monday, memory_id: featured.id, prompts });
+    return Response.json({ week: monday, memory_id: featured.id, prompts: [] });
   }
 
   let parsed: any;
