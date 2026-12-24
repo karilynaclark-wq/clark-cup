@@ -2,7 +2,6 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
-  Image,
   ScrollView,
   StyleSheet,
   RefreshControl,
@@ -20,6 +19,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
+import NaturalImage from '@/components/NaturalImage';
 import { supabase, PointSubmission } from '@/lib/supabase';
 
 // ── Design tokens (matches clark-cup-v3.html) ──────────────────
@@ -850,12 +850,15 @@ export default function HomeScreen() {
               style={styles.lbCard}
               activeOpacity={0.85}
               onPress={() => router.push(
-                (lookback.kind === 'photo' ? '/photo-contest' : '/memories') as never,
+                lookback.kind === 'photo'
+                  // Land on the week it was entered, not the top of the page.
+                  ? ({ pathname: '/photo-contest', params: { week: lookback.when } } as never)
+                  : ('/memories' as never),
               )}>
               <Text style={styles.lbLabel}>Looking back</Text>
               {lookback.kind === 'photo' ? (
                 <>
-                  <Image source={{ uri: lookback.url }} style={styles.lbShot} resizeMode="cover" />
+                  <NaturalImage uri={lookback.url} radius={14} />
                   <Text style={styles.lbCaption} numberOfLines={2}>
                     {lookback.caption || `${lookback.who}'s contest photo`}
                   </Text>
@@ -1094,7 +1097,6 @@ const styles = StyleSheet.create({
   declineText:   { fontSize: 13, fontWeight: '600', color: C.inkMid },
   lbCard:      { backgroundColor: C.card, borderRadius: 20, padding: 18, borderLeftWidth: 4, borderLeftColor: C.accent },
   lbLabel:     { fontSize: 11, fontWeight: '800', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 12 },
-  lbShot:      { width: '100%', height: 190, borderRadius: 14, backgroundColor: '#e8e2d8' },
   lbCaption:   { fontSize: 15, fontWeight: '600', color: C.ink, lineHeight: 21, marginTop: 12 },
   lbBody:      { fontSize: 16, color: C.ink, lineHeight: 23 },
   lbWhen:      { fontSize: 12, color: C.inkMid, marginTop: 6 },

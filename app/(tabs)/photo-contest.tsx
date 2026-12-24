@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -14,9 +14,10 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
+import NaturalImage from '@/components/NaturalImage';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 
@@ -37,7 +38,6 @@ const { width: SCREEN_W } = Dimensions.get('window');
 
 // Long enough for a real sentence, short enough that a card stays a card.
 const CAPTION_MAX = 140;
-const CARD_W = Math.min(260, SCREEN_W * 0.62);
 
 type Entry = {
   id: string;
@@ -76,6 +76,12 @@ function votingOpen(weekStart: string): boolean {
 
 export default function PhotoContestScreen() {
   const router = useRouter();
+  // Home sends the week a photo belongs to, so tapping it lands on that
+  // week rather than the top of the page.
+  const { week: jumpTo } = useLocalSearchParams<{ week?: string }>();
+  const scroller = useRef<ScrollView>(null);
+  const weekTops = useRef<Record<string, number>>({});
+  const jumped = useRef(false);
   const { profile } = useAuth();
   const [entries, setEntries]   = useState<Entry[]>([]);
   const [votes, setVotes]       = useState<Vote[]>([]);
@@ -296,6 +302,7 @@ export default function PhotoContestScreen() {
       </View>
 
       <ScrollView
+        ref={scroller}
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.inkDim} />}
@@ -307,6 +314,18 @@ export default function PhotoContestScreen() {
         {loading && <ActivityIndicator style={{ marginTop: 32 }} color={C.green} />}
 
         {!loading && weeks.map((week) => {
+          const onWeekLayout = (ev: any) => {
+            weekTops.current[week] = ev.nativeEvent.layout.y;
+            // Only once, and only after the week we want has measured.
+            if (jumped.current || !jumpTo || week !== jumpTo) return;
+            jumped.current = true;
+            // A beat, so the photos either side have taken their height
+            // before we decide where that week begins.
+            setTimeout(() => {
+              const y = weekTops.current[String(jumpTo)];
+              if (y !== undefined) scroller.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+            }, 400);
+          };
           const weekEntries = entries.filter((e) => e.week_start === week);
           const counts = weekEntries.map((e) => votersFor(e.id).length);
           const most   = Math.max(0, ...counts);
@@ -314,7 +333,7 @@ export default function PhotoContestScreen() {
           const mine   = weekEntries.some((e) => e.profile_id === profile?.id);
 
           return (
-            <View key={week} style={styles.weekBlock}>
+            <View key={week} style={styles.weekBlock} onLayout={onWeekLayout}>
               <View style={styles.weekHeader}>
                 <Text style={styles.weekTitle}>{weekLabel(week)}</Text>
                 {open ? (
@@ -324,13 +343,7 @@ export default function PhotoContestScreen() {
                 )}
               </View>
 
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.row}
-                snapToInterval={CARD_W + 12}
-                decelerationRate="fast"
-              >
+              <View style={styles.row}>
                 {/* Only while you still owe a photo for an open week. */}
                 {open && !mine && (
                   <TouchableOpacity style={styles.addCard} onPress={addPhoto} disabled={uploading} activeOpacity={0.8}>
@@ -359,7 +372,7 @@ export default function PhotoContestScreen() {
                             <Text style={styles.videoLabel}>Video</Text>
                           </View>
                         ) : (
-                          <Image source={{ uri: entry.photo_url }} style={styles.photo} resizeMode="cover" />
+                          <NaturalImage uri={entry.photo_url} />
                         )}
                       </TouchableOpacity>
                       <View style={styles.cardFooter}>
@@ -397,7 +410,7 @@ export default function PhotoContestScreen() {
                 {weekEntries.length === 0 && !open && (
                   <View style={styles.emptyCard}><Text style={styles.emptyText}>Nothing that week.</Text></View>
                 )}
-              </ScrollView>
+              </View>
             </View>
           );
         })}
@@ -496,12 +509,12 @@ const styles = StyleSheet.create({
   thisWeekText: { fontSize: 11, fontWeight: '700', color: C.green, letterSpacing: 0.6 },
   closedText:   { fontSize: 13, color: C.inkMid },
 
-  row: { paddingHorizontal: 20, gap: 12 },
+  row: { paddingHorizontal: 20, gap: 14 },
 
   addCard: {
-    width: CARD_W, aspectRatio: 0.82, borderRadius: 18,
+    width: '100%', borderRadius: 18, paddingVertical: 26,
     backgroundColor: 'rgba(28,26,22,0.06)',
-    alignItems: 'center', justifyContent: 'center', gap: 14,
+    alignItems: 'center', justifyContent: 'center', gap: 12,
   },
   addCircle: {
     width: 56, height: 56, borderRadius: 28, backgroundColor: C.card,
@@ -511,9 +524,9 @@ const styles = StyleSheet.create({
   addLabel: { fontSize: 14, fontWeight: '500', color: C.ink },
 
   card: {
-    width: CARD_W, borderRadius: 18, overflow: 'hidden', backgroundColor: C.card,
+    width: '100%', borderRadius: 18, overflow: 'hidden', backgroundColor: C.card,
   },
-  photo:      { width: '100%', aspectRatio: 1, backgroundColor: '#e8e2d8' },
+  photo:      { width: '100%', aspectRatio: 4 / 3, backgroundColor: '#e8e2d8' },
   videoTile:  { backgroundColor: '#1c1a16', alignItems: 'center', justifyContent: 'center', gap: 6 },
   videoPlay:  { fontSize: 44, color: '#fff' },
   viewerPlay: { fontSize: 60, color: '#fff' },
@@ -528,7 +541,7 @@ const styles = StyleSheet.create({
   heart:      { fontSize: 20 },
 
   emptyCard: {
-    width: CARD_W, aspectRatio: 0.82, borderRadius: 18, backgroundColor: C.card,
+    width: '100%', paddingVertical: 34, borderRadius: 18, backgroundColor: C.card,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border,
   },
   emptyText: { fontSize: 13, color: C.inkMid },
