@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
+  Image,
   ScrollView,
   StyleSheet,
   RefreshControl,
@@ -74,6 +75,16 @@ type ActivityItem  = PointSubmission & { profiles?: { username: string; avatar_u
 
 // One row of the Activity Center. Everything the app would notify you
 // about ends up here, from whichever table it actually lives in.
+type Lookback =
+  | { kind: 'photo'; url: string; caption: string | null; who: string; when: string }
+  | { kind: 'memory'; body: string; when: string };
+
+// The family record holds the hard things as well as the happy ones --
+// a death, a hospice admission, a diagnosis, a separation. They belong
+// in the record and they are searchable, but not as a surprise on the
+// home screen when someone opens the app to log a phone call.
+const TENDER = /passed away|died|death|funeral|memorial|celebration of life|hospice|cancer|alzheimer|diagnos|surgery|stroke|accident|divorce|separat|broke up|laid off|er|hospital/i;
+
 type FeedItem = {
   id: string;
   at: string;            // ISO, what the feed sorts on
@@ -116,6 +127,14 @@ const formatEventDate = (start: Date, end: Date | null) => {
 const toISODate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const CHICAGO = 'America/Chicago';
+
+// A stored date becomes words; anything already in words is left alone.
+function lbDate(when: string): string {
+  const m = when.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return when;
+  return new Date(+m[1], +m[2] - 1, +m[3])
+    .toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}
 
 // Highlight every day from start to end for the calendar's period marking.
 function rangeMarks(start: Date, end: Date) {
@@ -228,6 +247,7 @@ export default function HomeScreen() {
   const [standing,         setStanding]         = useState<{ place: number; tied: boolean; points: number; ahead: FamilyMember | null } | null>(null);
   const [dadsStuff,        setDadsStuff]        = useState(false);
   const [hideRanks,        setHideRanks]        = useState<boolean | null>(null);
+  const [lookback,         setLookback]         = useState<Lookback | null>(null);
   const [dadsCount,        setDadsCount]        = useState(0);
   const [showLater,        setShowLater]        = useState(false);
   const [newEventDate,     setNewEventDate]     = useState<Date>(new Date());
@@ -394,6 +414,52 @@ export default function HomeScreen() {
       setMyChoice(picks);
     }
   }, [profile]);
+
+  // Something to look back on: a contest photo at least a week old, or
+  // a line from the family record. Which one is decided by the date, so
+  // it changes daily but holds still while you are using the app.
+  useEffect(() => {
+    if (!profile?.family_id) return;
+    (async () => {
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      const cutoff = toISODate(weekAgo);
+
+      const [{ data: shots }, { data: mems }] = await Promise.all([
+        supabase.from('photo_entries')
+          .select('id, photo_url, caption, kind, week_start, profiles(username)')
+          .eq('kind', 'image')
+          .lte('week_start', cutoff),
+        supabase.from('memories')
+          .select('body, happened_on, happened_text')
+          .order('created_at', { ascending: false })
+          .limit(500),
+      ]);
+
+      const options: Lookback[] = [];
+      for (const sh of (shots ?? []) as any[]) {
+        options.push({
+          kind: 'photo',
+          url: sh.photo_url,
+          caption: sh.caption,
+          who: sh.profiles?.username ?? 'Someone',
+          when: sh.week_start,
+        });
+      }
+      for (const m of (mems ?? []) as any[]) {
+        if (TENDER.test(m.body)) continue;
+        options.push({ kind: 'memory', body: m.body, when: m.happened_on ?? m.happened_text ?? '' });
+      }
+      if (options.length === 0) { setLookback(null); return; }
+
+      // Seeded on the date so everyone in the family sees the same one
+      // today, and a different one tomorrow.
+      const today = toISODate(new Date());
+      let seed = 0;
+      for (const ch of today) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+      setLookback(options[seed % options.length]);
+    })();
+  }, [profile?.family_id]);
 
   // A temporary section, switched on per family, so it can be turned
   // off again without shipping anything.
@@ -771,6 +837,36 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* ── LOOKING BACK ────────────────────────────────── */}
+        {lookback && (
+          <View style={styles.section}>
+            <TouchableOpacity
+              style={styles.lbCard}
+              activeOpacity={0.85}
+              onPress={() => router.push(
+                (lookback.kind === 'photo' ? '/photo-contest' : '/memories') as never,
+              )}>
+              <Text style={styles.lbLabel}>Looking back</Text>
+              {lookback.kind === 'photo' ? (
+                <>
+                  <Image source={{ uri: lookback.url }} style={styles.lbShot} resizeMode="cover" />
+                  <Text style={styles.lbCaption} numberOfLines={2}>
+                    {lookback.caption || `${lookback.who}'s contest photo`}
+                  </Text>
+                  <Text style={styles.lbWhen}>
+                    {lookback.who} · {lbDate(lookback.when)}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.lbBody} numberOfLines={4}>{lookback.body}</Text>
+                  {!!lookback.when && <Text style={styles.lbWhen}>{lbDate(lookback.when)}</Text>}
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* ── DAD'S STUFF (temporary) ─────────────────────── */}
         {dadsStuff && (
           <View style={styles.section}>
@@ -990,6 +1086,13 @@ const styles = StyleSheet.create({
   pendingBtns:   { flexDirection: 'row', gap: 8 },
   declineBtn:    { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: C.borderMd },
   declineText:   { fontSize: 13, fontWeight: '600', color: C.inkMid },
+  lbCard:      { backgroundColor: C.card, borderRadius: 20, padding: 18, borderLeftWidth: 4, borderLeftColor: C.accent },
+  lbLabel:     { fontSize: 11, fontWeight: '800', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 12 },
+  lbShot:      { width: '100%', height: 190, borderRadius: 14, backgroundColor: '#e8e2d8' },
+  lbCaption:   { fontSize: 15, fontWeight: '600', color: C.ink, lineHeight: 21, marginTop: 12 },
+  lbBody:      { fontSize: 16, color: C.ink, lineHeight: 23 },
+  lbWhen:      { fontSize: 12, color: C.inkMid, marginTop: 6 },
+
   dadsCard:      { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 20, paddingVertical: 18, paddingHorizontal: 20, borderLeftWidth: 4, borderLeftColor: C.green },
   dadsTitle:     { fontSize: 18, fontWeight: '700', color: C.ink },
   dadsSub:       { fontSize: 13, color: C.inkMid, marginTop: 3 },

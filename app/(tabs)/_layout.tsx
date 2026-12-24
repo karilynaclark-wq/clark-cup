@@ -4,12 +4,13 @@ import { Tabs } from 'expo-router';
 import { COLORS } from '@/constants/Colors';
 
 const TABS = [
-  { name: 'index',     label: 'Home',      emoji: '🏠' },
-  { name: 'my-points', label: 'The Cup',   emoji: '🏆' },
+  { name: 'index',         label: 'Home',      emoji: '🏠' },
+  { name: 'my-points',     label: 'The Cup',   emoji: '🏆' },
+  { name: 'photo-contest', label: 'Photos',    emoji: '📸' },
   // The calendar and the family record share a tab: both are the
   // family writing down what happened. The file keeps its name so
   // every existing link to /memories still resolves.
-  { name: 'memories',  label: 'Knowledge', emoji: '📅' },
+  { name: 'memories',      label: 'Knowledge', emoji: '📅' },
 ];
 
 function EmojiTabIcon({ emoji, label, focused }: { emoji: string; label: string; focused: boolean }) {
@@ -55,7 +56,6 @@ export default function TabLayout() {
       ))}
       {/* Reached from the Photo Contest card on Home. Inside the tab group
           so the tab bar stays visible, but href null keeps it off the bar. */}
-      <Tabs.Screen name="photo-contest" options={{ href: null }} />
       {/* Reached from the avatar in each page's header rather than the tab
           bar, which keeps the bar to the three places you actually move
           between. Account deletion lives here, so it stays one tap away. */}

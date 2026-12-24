@@ -284,9 +284,13 @@ export default function PhotoContestScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="dark" />
       <View style={styles.navBar}>
-        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as never))} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <Text style={styles.back}>‹ Back</Text>
-        </TouchableOpacity>
+        {router.canGoBack() ? (
+          <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <Text style={styles.back}>‹ Back</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 54 }} />
+        )}
         <Text style={styles.navTitle}>Photo Contest</Text>
         <View style={{ width: 54 }} />
       </View>
