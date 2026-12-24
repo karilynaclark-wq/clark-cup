@@ -1,11 +1,16 @@
 // The one question the Knowledge tab asks each week.
 //
+// Shared by the app and the send-push function, so Wednesday's reminder
+// asks exactly what the person finds when they open the tab. It lives
+// here because a function can only be deployed with files under
+// supabase/functions; keep it free of imports so both sides can load it.
+//
 // Most weeks it comes from a rotation: some questions are about one
 // person in the family, some are about the family as a whole. In the
 // week of a holiday everyone is asked about that holiday instead.
 //
-// Worked out on the device from the date and who is looking, so it
-// costs nothing and needs no table.
+// Worked out from the date and who is looking, so it costs nothing and
+// needs no table.
 
 export type WeeklyAsk = {
   question: string;
@@ -13,6 +18,9 @@ export type WeeklyAsk = {
   // about one person, in which case it is kept as a family memory.
   who: string | null;
 };
+
+// The people a question may be about, in the order they come round.
+export const HOUSEHOLD = ['Dad', 'Mom', 'Kelly', 'Kris', 'Kari', 'Kyle'];
 
 type Question =
   | { about: 'person'; text: (name: string) => string }

@@ -9,6 +9,7 @@
 //   sunday  — Sundays:     9:30 AM Chicago, the same instant for everyone
 //   photo_submit — Mondays 5pm, in each person's own time zone
 //   photo_vote   — Tuesdays 5pm, in each person's own time zone
+//   weekly_question — Wednesdays 5pm, in each person's own time zone
 //   photo_award  — Wednesdays: 100 points to the most-hearted photo
 //   requests     — every 10 min: announce new point requests, approve stale ones
 //   ranks        — every 5 min:  announce anyone who climbed past someone
@@ -19,6 +20,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+import { HOUSEHOLD, weeklyAsk } from '../_shared/weeklyAsk.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const CHICAGO = 'America/Chicago';
@@ -37,6 +39,7 @@ type Recipient = {
   token: string | null;
   email: string | null;
   username: string;
+  firstName: string | null;
   familyId: string | null;
   timezone: string | null;
   notify: Record<string, boolean> | null;
@@ -271,7 +274,7 @@ Deno.serve(async (req) => {
     if (!to) return Response.json({ error: 'email_test needs a "to" address' }, { status: 400 });
     const only: Recipient = {
       id: 'test', token: null, email: to as string,
-      username: 'Hufflepuff', familyId: null, timezone: null, notify: null,
+      username: 'Hufflepuff', firstName: null, familyId: null, timezone: null, notify: null,
     };
     const r = await emailEach(
       [only],
@@ -290,7 +293,7 @@ Deno.serve(async (req) => {
   // moved down into the senders themselves.
   const { data: people, error: peopleErr } = await supabase
     .from('profiles')
-    .select('id, username, email, push_token, timezone, notify, family_id')
+    .select('id, username, first_name, email, push_token, timezone, notify, family_id')
     .or('push_token.not.is.null,email.not.is.null');
   if (peopleErr) return Response.json({ error: peopleErr.message }, { status: 500 });
 
@@ -299,6 +302,7 @@ Deno.serve(async (req) => {
     token: (p as any).push_token ?? null,
     email: (p as any).email ?? null,
     username: p.username as string,
+    firstName: (p as any).first_name ?? null,
     familyId: (p as any).family_id ?? null,
     timezone: (p as any).timezone ?? null,
     notify: (p as any).notify ?? null,
@@ -830,6 +834,59 @@ Deno.serve(async (req) => {
       await logActivity(supabase, [familyId], job, week, message.title, message.body);
     }
     return Response.json({ job, reminded: due.length, alreadyDone: atFive.length - due.length, ...result });
+  }
+
+  // The Knowledge tab's question of the week, at 5pm on Wednesday
+  // wherever each person is. Cron wakes this hourly, like the photo
+  // reminders above.
+  if (job === 'weekly_question') {
+    const due = wants('question')
+      .filter((r) => r.familyId)
+      .map((r) => ({ r, local: localParts(r.timezone) }))
+      .filter((x) => force || (x.local.weekday === 'Wed' && x.local.hour === 17));
+    if (due.length === 0) return Response.json({ skipped: 'nobody at 5pm Wednesday right now' });
+
+    // Who each family has anything on record about, worked out the way
+    // the Knowledge tab does it, so both land on the same question.
+    const askable = new Map<string, string[]>();
+    for (const familyId of new Set(due.map((x) => x.r.familyId as string))) {
+      const { data: known, error } = await supabase
+        .from('memories').select('people')
+        .eq('kind', 'knowledge').eq('family_id', familyId);
+      if (error) return Response.json({ error: error.message }, { status: 500 });
+      const names = new Set((known ?? []).flatMap((m: any) => m.people ?? []));
+      askable.set(familyId, HOUSEHOLD.filter((n) => names.has(n)));
+    }
+
+    const questions = new Map<string, string>();
+    for (const { r, local } of due) {
+      const [y, m, d] = local.date.split('-').map(Number);
+      questions.set(r.id, weeklyAsk(
+        askable.get(r.familyId as string) ?? [],
+        new Date(y, m - 1, d),
+        r.firstName?.trim() || r.username,
+      ).question);
+    }
+
+    const result = await notifyEach(
+      due.map((x) => x.r),
+      (r) => ({
+        title: `💭 A question for you, ${r.username}`,
+        body: `${questions.get(r.id)} Tell us in the Knowledge tab.`,
+      }),
+      { label: 'Answer it', url: OPEN('knowledge') },
+    );
+
+    // Everyone may have a different question, so the shared feed only
+    // says they are out. The local date is the same Wednesday in every
+    // zone, which keeps this to one entry.
+    for (const { r, local } of due) {
+      await logActivity(
+        supabase, [r.familyId], job, local.date,
+        '💭 This week’s question is out', 'Open the Knowledge tab to answer yours.',
+      );
+    }
+    return Response.json({ job, asked: due.length, ...result });
   }
 
   return Response.json({ error: `unknown job: ${job}` }, { status: 400 });

@@ -21,7 +21,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Image } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { weeklyAsk } from '@/lib/weeklyAsk';
+import { HOUSEHOLD, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
 
 const C = {
   bg:       '#f5f0e8',
@@ -163,12 +163,11 @@ export default function Memories() {
     // are still tagged and searchable, just not given a page of their own.
     for (const alias of ['Art', 'Kathy']) tally.delete(alias);
     for (const attached of ['Lance', 'Eve', 'Brittany', 'Duke']) tally.delete(attached);
-    const household = ['Dad', 'Mom', 'Kelly', 'Kris', 'Kari', 'Kyle'];
     setPeople(
       [...tally.entries()]
-        .filter(([name, n]) => n >= 5 || household.includes(name))
+        .filter(([name, n]) => n >= 5 || HOUSEHOLD.includes(name))
         .sort((a, b) => {
-          const ia = household.indexOf(a[0]), ib = household.indexOf(b[0]);
+          const ia = HOUSEHOLD.indexOf(a[0]), ib = HOUSEHOLD.indexOf(b[0]);
           if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
           return b[1] - a[1];
         })
@@ -177,7 +176,7 @@ export default function Memories() {
 
     // This week's nudge. The household first, so it asks about family
     // rather than about Grammy's neighbour.
-    setAskable(household.filter((n) => tally.has(n)));
+    setAskable(HOUSEHOLD.filter((n) => tally.has(n)));
 
     setLastYear((shots ?? []) as any);
     setLoading(false);
