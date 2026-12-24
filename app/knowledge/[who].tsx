@@ -82,7 +82,7 @@ function whenLabel(e: Entry): string {
 
 export default function KnowledgePerson() {
   const router = useRouter();
-  const { who } = useLocalSearchParams<{ who: string }>();
+  const { who, ask } = useLocalSearchParams<{ who: string; ask?: string }>();
   const person = String(who ?? '');
   const { profile } = useAuth();
 
@@ -93,6 +93,15 @@ export default function KnowledgePerson() {
   const [busy,    setBusy]    = useState(false);
   const [note,    setNote]    = useState<string | null>(null);
   const scroller = useRef<ScrollView>(null);
+  const input = useRef<TextInput>(null);
+
+  // Arrived from this week's nudge: open the keyboard so answering is
+  // one tap, not two.
+  useEffect(() => {
+    if (!ask) return;
+    const t = setTimeout(() => input.current?.focus(), 400);
+    return () => clearTimeout(t);
+  }, [ask]);
 
   const fetchData = useCallback(async () => {
     const { data } = await supabase
@@ -197,12 +206,23 @@ export default function KnowledgePerson() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={8}>
 
+        {!!ask && (
+          <View style={styles.askBanner}>
+            <Text style={styles.askQ}>{ask}</Text>
+            <Text style={styles.askHint}>
+              Include roughly when — even just the year — so it lands in the right place
+              on {person}'s timeline.
+            </Text>
+          </View>
+        )}
+
         <View style={styles.composer}>
           <TextInput
+            ref={input}
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
-            placeholder={`Add something about ${person}…`}
+            placeholder={ask ? 'Type your answer…' : `Add something about ${person}…`}
             placeholderTextColor={C.inkDim}
             multiline
             maxLength={2000}
@@ -250,6 +270,10 @@ const styles = StyleSheet.create({
   header:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
   back:      { fontSize: 32, color: C.ink, lineHeight: 34 },
   title:     { flex: 1, fontSize: 20, fontWeight: '700', color: C.ink, textAlign: 'center' },
+
+  askBanner: { backgroundColor: 'rgba(212,95,46,0.08)', borderRadius: 16, padding: 16, marginHorizontal: 20, marginBottom: 12 },
+  askQ:      { fontSize: 16, fontWeight: '700', color: C.ink, lineHeight: 22 },
+  askHint:   { fontSize: 12, color: C.inkMid, lineHeight: 18, marginTop: 6 },
 
   composer:  { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 20, paddingBottom: 14 },
   input:     { flex: 1, minHeight: 44, maxHeight: 120, backgroundColor: C.card, borderRadius: 22, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 12, fontSize: 15, color: C.ink, borderWidth: 1, borderColor: C.border },

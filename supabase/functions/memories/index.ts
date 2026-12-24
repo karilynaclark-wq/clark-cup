@@ -34,7 +34,7 @@ const SCHEMA = {
     reply: {
       type: 'string',
       description:
-        'For a question: the answer, in two or three warm sentences, naming people and dates from the records. Say plainly when the records do not cover it. For a memory: a short confirmation of what was saved.',
+        'For a question: the answer, in two or three warm sentences, naming people and dates from the records. Say plainly when the records do not cover it. For a memory: a short confirmation of what was saved -- and if no date or year could be worked out at all, end by asking roughly when it happened, since an undated memory never resurfaces.',
     },
     cited: {
       type: 'array',

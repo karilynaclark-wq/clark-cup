@@ -68,6 +68,43 @@ type Turn =
   | { role: 'you'; text: string }
   | { role: 'app'; text: string; saved?: boolean };
 
+// A nudge to add to the record, one a week.
+//
+// Worded to work whether the person is still here or not -- Dad is in
+// this list -- and seeded on the week plus who is looking, so nobody is
+// asked about themselves and two people get different questions.
+const ASKS = [
+  (n: string) => `What is your favourite memory with ${n}?`,
+  (n: string) => `What is the funniest thing ${n} has ever done?`,
+  (n: string) => `What is a story about ${n} everyone should know?`,
+  (n: string) => `What is something ${n} taught you?`,
+  (n: string) => `Where did you and ${n} go that you still talk about?`,
+  (n: string) => `What is a time ${n} made you laugh until you cried?`,
+  (n: string) => `What is ${n} better at than anyone else in the family?`,
+  (n: string) => `What were you and ${n} doing ten years ago?`,
+];
+
+function weeklyAsk(people: string[], weekStart: string, viewer: string) {
+  const others = people.filter((n) => n.toLowerCase() !== viewer.toLowerCase());
+  const pool = others.length > 0 ? others : people;
+  if (pool.length === 0) return null;
+
+  // Counting weeks rather than hashing them. Hashing gave the same
+  // person three times in six weeks and left others out entirely; a
+  // count walks the list in order, so everyone comes round in turn.
+  const week = Math.floor(Date.parse(`${weekStart}T12:00:00Z`) / (7 * 86_400_000));
+
+  // Each person starts at a different point in the cycle, so two people
+  // are rarely asked the same thing in the same week.
+  let offset = 0;
+  for (const ch of viewer) offset = (offset * 31 + ch.charCodeAt(0)) >>> 0;
+
+  const n = week + offset;
+  // 5 people and 8 questions share no factor, so the pairing runs
+  // through all 40 before any of it repeats.
+  return { who: pool[n % pool.length], question: ASKS[n % ASKS.length](pool[n % pool.length]) };
+}
+
 // The month-over-day block on an event row.
 function chipOf(ev: Ev) {
   const [y, m, d] = ev.event_date.split('-').map(Number);
@@ -116,6 +153,7 @@ export default function Memories() {
   const [lastYear, setLastYear] = useState<Shot[]>([]);
   const [people,   setPeople]   = useState<{ name: string; n: number }[]>([]);
   const [events,   setEvents]   = useState<Ev[]>([]);
+  const [ask,      setAsk]      = useState<{ who: string; question: string } | null>(null);
   // A family accumulates events faster than it photographs them, so the
   // past arrives three at a time rather than all at once.
   const [pastShown, setPastShown] = useState(3);
@@ -167,6 +205,16 @@ export default function Memories() {
         })
         .map(([name, n]) => ({ name, n })),
     );
+
+    // This week's nudge. The household first, so it asks about family
+    // rather than about Grammy's neighbour.
+    const askable = household.filter((n) => tally.has(n));
+    setAsk(weeklyAsk(
+      askable,
+      mondayOf(new Date()),
+      profile?.first_name?.trim() || profile?.username || '',
+    ));
+
     setLastYear((shots ?? []) as any);
     setLoading(false);
 
@@ -383,6 +431,24 @@ export default function Memories() {
             </View>
           )}
 
+          {/* ── Something worth writing down ─────────────────── */}
+          {ask && turns.length === 0 && (
+            <TouchableOpacity
+              style={styles.askBox}
+              activeOpacity={0.85}
+              onPress={() => router.push({
+                pathname: '/knowledge/[who]',
+                params: { who: ask.who, ask: ask.question },
+              } as never)}>
+              <Text style={styles.askLabel}>This week, tell us one thing</Text>
+              <Text style={styles.askQ}>{ask.question}</Text>
+              <Text style={styles.askHint}>
+                Say roughly when it happened — even just the year — and it files itself
+                under {ask.who}.
+              </Text>
+            </TouchableOpacity>
+          )}
+
           {/* ── This week last year ──────────────────────────── */}
           <View style={styles.box}>
             <Text style={styles.boxLabel}>This week last year, in photos</Text>
@@ -498,6 +564,11 @@ const styles = StyleSheet.create({
 
   thinking:    { flexDirection: 'row', alignItems: 'center', gap: 8 },
   thinkingText:{ fontSize: 14, color: C.inkMid },
+  askBox:       { backgroundColor: 'rgba(212,95,46,0.07)', borderRadius: 18, padding: 18, marginTop: 12, borderWidth: 1, borderColor: 'rgba(212,95,46,0.18)' },
+  askLabel:     { fontSize: 11, fontWeight: '800', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8 },
+  askQ:         { fontSize: 17, fontWeight: '700', color: C.ink, lineHeight: 23, marginTop: 10 },
+  askHint:      { fontSize: 12, color: C.inkMid, lineHeight: 18, marginTop: 8 },
+
   box:          { backgroundColor: C.card, borderRadius: 18, padding: 18, marginTop: 12 },
   boxLabel:     { fontSize: 11, fontWeight: '700', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
   featuredBody: { fontSize: 15, color: C.ink, lineHeight: 22 },
