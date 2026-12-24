@@ -21,6 +21,7 @@ import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 import NaturalImage from '@/components/NaturalImage';
 import { supabase, PointSubmission } from '@/lib/supabase';
+import { isTender } from '@/supabase/functions/_shared/tender';
 
 // ── Design tokens (matches clark-cup-v3.html) ──────────────────
 const C = {
@@ -78,18 +79,6 @@ type ActivityItem  = PointSubmission & { profiles?: { username: string; avatar_u
 type Lookback =
   | { kind: 'photo'; url: string; caption: string | null; who: string; when: string }
   | { kind: 'memory'; body: string; when: string };
-
-// The family record holds the hard things as well as the happy ones --
-// a death, a hospice admission, a diagnosis, a separation. They belong
-// in the record and they are searchable, but not as a surprise on the
-// home screen when someone opens the app to log a phone call.
-// Word boundaries matter here. An earlier version of this line used
-// "er" for the emergency room; written without them it matched
-// "father", "never" and "September", which would have held back
-// almost the whole record. This keeps 403 of 444 entries eligible
-// and holds back the 41 that are deaths, the memorial and the
-// divorce.
-const TENDER = /passed away|\bdied\b|\bdeath\b|funeral|memorial|celebration of life|hospice|cancer|alzheimer|diagnos|\bstroke\b|terminal|tumou?r|surgery|accident|emergency|\bER\b|divorce|miscarr|mammogram|bone density|wellness check|vaccinat|colonosc|epidural|cortisone|medicare|flu shot|insurance|pension|social security|unemployment|laid off|\$\d/i;
 
 type FeedItem = {
   id: string;
@@ -453,7 +442,7 @@ export default function HomeScreen() {
         });
       }
       for (const m of (mems ?? []) as any[]) {
-        if (TENDER.test(m.body)) continue;
+        if (isTender(m.body)) continue;
         options.push({ kind: 'memory', body: m.body, when: m.happened_on ?? m.happened_text ?? '' });
       }
       if (options.length === 0) { setLookback(null); return; }
