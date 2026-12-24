@@ -89,7 +89,7 @@ type Lookback =
 // almost the whole record. This keeps 403 of 444 entries eligible
 // and holds back the 41 that are deaths, the memorial and the
 // divorce.
-const TENDER = /passed away|\bdied\b|\bdeath\b|funeral|memorial|celebration of life|hospice|cancer|alzheimer|diagnos|\bstroke\b|divorce|miscarr|emergency|\bER\b|surgery|accident|terminal|tumou?r/i;
+const TENDER = /passed away|\bdied\b|\bdeath\b|funeral|memorial|celebration of life|hospice|cancer|alzheimer|diagnos|\bstroke\b|terminal|tumou?r|surgery|accident|emergency|\bER\b|divorce|miscarr|mammogram|bone density|wellness check|vaccinat|colonosc|epidural|cortisone|medicare|flu shot|insurance|pension|social security|unemployment|laid off|\$\d/i;
 
 type FeedItem = {
   id: string;

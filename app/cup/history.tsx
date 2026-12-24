@@ -33,25 +33,19 @@ export default function HistoryScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: 'Family Cup History',
-          headerStyle: { backgroundColor: COLORS.primary },
-          headerTintColor: COLORS.white,
-          headerTitleStyle: { fontWeight: '700', color: COLORS.white },
-          headerLeft: () => (
-            <TouchableOpacity
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/my-points' as never))}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-            >
-              <FontAwesome5 name="chevron-left" size={14} color={COLORS.white} />
-              <Text style={{ color: COLORS.white, fontSize: 16 }}>Leaderboard</Text>
-            </TouchableOpacity>
-          ),
-        }}
-      />
+      <Stack.Screen options={{ headerShown: false }} />
+
+      <View style={styles.navBar}>
+        <TouchableOpacity
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/my-points' as never))}
+          style={styles.backBtn}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+          <FontAwesome5 name="chevron-left" size={14} color={COLORS.text} />
+          <Text style={styles.backText}>The Cup</Text>
+        </TouchableOpacity>
+        <Text style={styles.navTitle}>Family Cup History</Text>
+        <View style={{ width: 76 }} />
+      </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.trophyHeader}>
@@ -92,6 +86,10 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
+  navBar:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  backBtn:  { flexDirection: 'row', alignItems: 'center', gap: 6, width: 76 },
+  backText: { color: COLORS.text, fontSize: 16 },
+  navTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   scroll: { padding: 20, paddingBottom: 40 },
 
   trophyHeader: {

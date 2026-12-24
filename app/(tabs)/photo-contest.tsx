@@ -35,6 +35,9 @@ const C = {
 };
 
 const { width: SCREEN_W } = Dimensions.get('window');
+// One photo fills the view at a time, with a sliver of the next
+// showing so it is obvious the week scrolls sideways.
+const CARD_W = SCREEN_W - 56;
 
 // Long enough for a real sentence, short enough that a card stays a card.
 const CAPTION_MAX = 140;
@@ -343,7 +346,14 @@ export default function PhotoContestScreen() {
                 )}
               </View>
 
-              <View style={styles.row}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.row}
+                snapToInterval={CARD_W + 14}
+                snapToAlignment="start"
+                decelerationRate="fast"
+              >
                 {/* Only while you still owe a photo for an open week. */}
                 {open && !mine && (
                   <TouchableOpacity style={styles.addCard} onPress={addPhoto} disabled={uploading} activeOpacity={0.8}>
@@ -410,7 +420,7 @@ export default function PhotoContestScreen() {
                 {weekEntries.length === 0 && !open && (
                   <View style={styles.emptyCard}><Text style={styles.emptyText}>Nothing that week.</Text></View>
                 )}
-              </View>
+              </ScrollView>
             </View>
           );
         })}
@@ -509,10 +519,12 @@ const styles = StyleSheet.create({
   thisWeekText: { fontSize: 11, fontWeight: '700', color: C.green, letterSpacing: 0.6 },
   closedText:   { fontSize: 13, color: C.inkMid },
 
-  row: { paddingHorizontal: 20, gap: 14 },
+  // alignItems start: a short card sits at the top rather than being
+  // stretched to the height of the tallest photo in the week.
+  row: { paddingHorizontal: 20, gap: 14, alignItems: 'flex-start' },
 
   addCard: {
-    width: '100%', borderRadius: 18, paddingVertical: 26,
+    width: CARD_W, borderRadius: 18, paddingVertical: 46,
     backgroundColor: 'rgba(28,26,22,0.06)',
     alignItems: 'center', justifyContent: 'center', gap: 12,
   },
@@ -524,7 +536,7 @@ const styles = StyleSheet.create({
   addLabel: { fontSize: 14, fontWeight: '500', color: C.ink },
 
   card: {
-    width: '100%', borderRadius: 18, overflow: 'hidden', backgroundColor: C.card,
+    width: CARD_W, borderRadius: 18, overflow: 'hidden', backgroundColor: C.card,
   },
   photo:      { width: '100%', aspectRatio: 4 / 3, backgroundColor: '#e8e2d8' },
   videoTile:  { backgroundColor: '#1c1a16', alignItems: 'center', justifyContent: 'center', gap: 6 },
@@ -541,7 +553,7 @@ const styles = StyleSheet.create({
   heart:      { fontSize: 20 },
 
   emptyCard: {
-    width: '100%', paddingVertical: 34, borderRadius: 18, backgroundColor: C.card,
+    width: CARD_W, paddingVertical: 54, borderRadius: 18, backgroundColor: C.card,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border,
   },
   emptyText: { fontSize: 13, color: C.inkMid },
