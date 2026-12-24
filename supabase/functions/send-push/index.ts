@@ -137,6 +137,11 @@ function emailHtml(m: Message, action?: EmailAction) {
     ? `<a href="${action.url}" style="display:inline-block;margin-top:20px;background:${GREEN};color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:13px 24px;border-radius:999px">${esc(action.label)}</a>`
     : '';
 
+  // Trailing whitespace is stripped from every line before this goes
+  // out. A notification with no button leaves `${button}` as an empty
+  // string on its own indented line -- four spaces and a newline -- and
+  // quoted-printable has to encode a trailing space as "=20", which the
+  // mail client then printed literally under the message.
   return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:#f4efe7;padding:32px 16px">
   <div style="max-width:480px;margin:0 auto;background:#fffdf9;border-radius:18px;border-top:5px solid ${GREEN_DEEP};padding:28px 26px">
     <div style="font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:${GREEN}">Clark Cup</div>
@@ -148,7 +153,7 @@ function emailHtml(m: Message, action?: EmailAction) {
     You are getting this because you are in a Family Cup family.
     Turn these off under Notifications in your profile.
   </div>
-</div>`;
+</div>`.replace(/[ \t]+$/gm, '');
 }
 
 // Email alongside the push, same copy, sent through Gmail. A proper
