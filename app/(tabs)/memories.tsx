@@ -21,6 +21,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Image } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
+import { weeklyAsk } from '@/lib/weeklyAsk';
 
 const C = {
   bg:       '#f5f0e8',
@@ -67,43 +68,6 @@ type Shot = {
 type Turn =
   | { role: 'you'; text: string }
   | { role: 'app'; text: string; saved?: boolean };
-
-// A nudge to add to the record, one a week.
-//
-// Worded to work whether the person is still here or not -- Dad is in
-// this list -- and seeded on the week plus who is looking, so nobody is
-// asked about themselves and two people get different questions.
-const ASKS = [
-  (n: string) => `What is your favourite memory with ${n}?`,
-  (n: string) => `What is the funniest thing ${n} has ever done?`,
-  (n: string) => `What is a story about ${n} everyone should know?`,
-  (n: string) => `What is something ${n} taught you?`,
-  (n: string) => `Where did you and ${n} go that you still talk about?`,
-  (n: string) => `What is a time ${n} made you laugh until you cried?`,
-  (n: string) => `What is ${n} better at than anyone else in the family?`,
-  (n: string) => `What were you and ${n} doing ten years ago?`,
-];
-
-function weeklyAsk(people: string[], weekStart: string, viewer: string) {
-  const others = people.filter((n) => n.toLowerCase() !== viewer.toLowerCase());
-  const pool = others.length > 0 ? others : people;
-  if (pool.length === 0) return null;
-
-  // Counting weeks rather than hashing them. Hashing gave the same
-  // person three times in six weeks and left others out entirely; a
-  // count walks the list in order, so everyone comes round in turn.
-  const week = Math.floor(Date.parse(`${weekStart}T12:00:00Z`) / (7 * 86_400_000));
-
-  // Each person starts at a different point in the cycle, so two people
-  // are rarely asked the same thing in the same week.
-  let offset = 0;
-  for (const ch of viewer) offset = (offset * 31 + ch.charCodeAt(0)) >>> 0;
-
-  const n = week + offset;
-  // 5 people and 8 questions share no factor, so the pairing runs
-  // through all 40 before any of it repeats.
-  return { who: pool[n % pool.length], question: ASKS[n % ASKS.length](pool[n % pool.length]) };
-}
 
 // The month-over-day block on an event row.
 function chipOf(ev: Ev) {
@@ -153,7 +117,12 @@ export default function Memories() {
   const [lastYear, setLastYear] = useState<Shot[]>([]);
   const [people,   setPeople]   = useState<{ name: string; n: number }[]>([]);
   const [events,   setEvents]   = useState<Ev[]>([]);
-  const [ask,      setAsk]      = useState<{ who: string; question: string } | null>(null);
+  // Who this week's question may be about. Null until it has loaded, so
+  // the question does not change under anyone's finger.
+  const [askable,  setAskable]  = useState<string[] | null>(null);
+  // The question being answered in the box above, when it is one about
+  // the whole family. One about a person is answered on their page.
+  const [answering, setAnswering] = useState<string | null>(null);
   // A family accumulates events faster than it photographs them, so the
   // past arrives three at a time rather than all at once.
   const [pastShown, setPastShown] = useState(3);
@@ -208,12 +177,7 @@ export default function Memories() {
 
     // This week's nudge. The household first, so it asks about family
     // rather than about Grammy's neighbour.
-    const askable = household.filter((n) => tally.has(n));
-    setAsk(weeklyAsk(
-      askable,
-      mondayOf(new Date()),
-      profile?.first_name?.trim() || profile?.username || '',
-    ));
+    setAskable(household.filter((n) => tally.has(n)));
 
     setLastYear((shots ?? []) as any);
     setLoading(false);
@@ -254,22 +218,44 @@ export default function Memories() {
     else if (add) { handed.current = true; setTimeout(() => input.current?.focus(), 350); }
   }, [q, add]);
 
+  const ask = askable && weeklyAsk(
+    askable,
+    new Date(),
+    profile?.first_name?.trim() || profile?.username || '',
+  );
+
+  const startAnswer = () => {
+    if (!ask) return;
+    if (ask.who) {
+      router.push({
+        pathname: '/knowledge/[who]',
+        params: { who: ask.who, ask: ask.question },
+      } as never);
+      return;
+    }
+    setAnswering(ask.question);
+    setTimeout(() => input.current?.focus(), 50);
+  };
+
   const onRefresh = async () => { setRefresh(true); await fetchData(); setRefresh(false); };
 
   // ── The one box ─────────────────────────────────────────────────
-  const send = () => sendText(draft);
+  const send = () => sendText(draft, answering);
 
-  const sendText = async (raw: string) => {
+  const sendText = async (raw: string, answerTo: string | null = null) => {
     const text = raw.trim();
     if (!text || asking) return;
 
     setDraft('');
+    setAnswering(null);
     setTurns((t) => [...t, { role: 'you', text }]);
     setAsking(true);
     setTimeout(() => scroller.current?.scrollTo({ y: 0, animated: true }), 50);
 
     try {
-      const { data, error } = await supabase.functions.invoke('memories', { body: { text } });
+      const { data, error } = await supabase.functions.invoke('memories', {
+        body: { text, ...(answerTo ? { ask: answerTo } : {}) },
+      });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
 
@@ -277,6 +263,8 @@ export default function Memories() {
       setTurns((t) => [...t, { role: 'app', text: (data as any).reply, saved }]);
       if (saved) await fetchData();
     } catch (err: any) {
+      // Leave the question up so they can answer it again.
+      setAnswering(answerTo);
       // The function sends a readable reason for the cases we expect
       // (no API key yet, Claude unreachable); anything else gets a plain
       // line rather than a stack trace.
@@ -363,13 +351,28 @@ export default function Memories() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={8}>
 
+        {answering && (
+          <View style={styles.answering}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.askQ, { marginTop: 0 }]}>{answering}</Text>
+              <Text style={styles.askHint}>Say roughly when it happened, even just the year.</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setAnswering(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityLabel="Skip this question">
+              <Text style={styles.answeringX}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         <View style={styles.composer}>
           <TextInput
             ref={input}
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
-            placeholder="Ask about the family, or add a memory"
+            placeholder={answering ? 'Type your answer…' : 'Ask about the family, or add a memory'}
             placeholderTextColor={C.inkDim}
             multiline
             maxLength={2000}
@@ -432,19 +435,16 @@ export default function Memories() {
           )}
 
           {/* ── Something worth writing down ─────────────────── */}
-          {ask && turns.length === 0 && (
+          {ask && !answering && turns.length === 0 && (
             <TouchableOpacity
               style={styles.askBox}
               activeOpacity={0.85}
-              onPress={() => router.push({
-                pathname: '/knowledge/[who]',
-                params: { who: ask.who, ask: ask.question },
-              } as never)}>
+              onPress={startAnswer}>
               <Text style={styles.askLabel}>This week, tell us one thing</Text>
               <Text style={styles.askQ}>{ask.question}</Text>
               <Text style={styles.askHint}>
                 Say roughly when it happened — even just the year — and it files itself
-                under {ask.who}.
+                {ask.who ? ` under ${ask.who}` : ' with the family memories'}.
               </Text>
             </TouchableOpacity>
           )}
@@ -568,6 +568,9 @@ const styles = StyleSheet.create({
   askLabel:     { fontSize: 11, fontWeight: '800', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8 },
   askQ:         { fontSize: 17, fontWeight: '700', color: C.ink, lineHeight: 23, marginTop: 10 },
   askHint:      { fontSize: 12, color: C.inkMid, lineHeight: 18, marginTop: 8 },
+
+  answering:    { flexDirection: 'row', gap: 12, backgroundColor: 'rgba(212,95,46,0.07)', borderRadius: 18, padding: 16, marginHorizontal: 20, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(212,95,46,0.18)' },
+  answeringX:   { fontSize: 15, color: C.inkMid },
 
   box:          { backgroundColor: C.card, borderRadius: 18, padding: 18, marginTop: 12 },
   boxLabel:     { fontSize: 11, fontWeight: '700', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },

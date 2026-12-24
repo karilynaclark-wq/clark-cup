@@ -82,11 +82,15 @@ Deno.serve(async (req) => {
   // Set when the box being typed into belongs to one person's page, so
   // anything added there is filed under them as family knowledge.
   let person = '';
+  // This week's question, when what was typed is an answer to it. An
+  // answer on its own ("the lake house, 2009") says very little.
+  let ask = '';
   try {
     const body = await req.json();
     text = String(body?.text ?? '').trim();
     action = String(body?.action ?? 'ask');
     person = body?.person ? String(body.person).trim().slice(0, 40) : '';
+    ask = body?.ask ? String(body.ask).trim().slice(0, 300) : '';
   } catch {
     return Response.json({ error: 'Bad request' }, { status: 400 });
   }
@@ -229,6 +233,12 @@ Deno.serve(async (req) => {
               `so resolve "he", "she", "they" and "his" to ${person} and write the name into the ` +
               `sentence rather than leaving a pronoun. `
             : 'family memories box. ') +
+          (ask
+            ? `They were answering this question: "${ask}" Treat what they typed as a memory to ` +
+              `keep unless they are plainly asking something else. Write what was asked into the ` +
+              `sentence so it makes sense without the question, and say whose memory it is by ` +
+              `naming ${profile.username}. `
+            : '') +
           `What they typed:\n\n` +
           `${text}\n\n` +
           `Decide whether that is a question about the past or a new memory to keep. ` +
