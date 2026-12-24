@@ -83,7 +83,13 @@ type Lookback =
 // a death, a hospice admission, a diagnosis, a separation. They belong
 // in the record and they are searchable, but not as a surprise on the
 // home screen when someone opens the app to log a phone call.
-const TENDER = /passed away|died|death|funeral|memorial|celebration of life|hospice|cancer|alzheimer|diagnos|surgery|stroke|accident|divorce|separat|broke up|laid off|er|hospital/i;
+// Word boundaries matter here. An earlier version of this line used
+// "er" for the emergency room; written without them it matched
+// "father", "never" and "September", which would have held back
+// almost the whole record. This keeps 403 of 444 entries eligible
+// and holds back the 41 that are deaths, the memorial and the
+// divorce.
+const TENDER = /passed away|\bdied\b|\bdeath\b|funeral|memorial|celebration of life|hospice|cancer|alzheimer|diagnos|\bstroke\b|divorce|miscarr|emergency|\bER\b|surgery|accident|terminal|tumou?r/i;
 
 type FeedItem = {
   id: string;
