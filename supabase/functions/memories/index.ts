@@ -17,6 +17,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
+import { isTender } from '../_shared/tender.ts';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -189,12 +190,20 @@ Deno.serve(async (req) => {
 
     const { data: existing } = await asUser
       .from('memory_week').select('memory_id, prompts').eq('week_start', monday).maybeSingle();
-    if (existing) return Response.json({ week: monday, ...existing });
+    if (existing) {
+      // A pick stored before the tender rule applied here may break it.
+      // Show nothing for the rest of that week rather than that.
+      const picked = ((mems ?? []) as any[]).find((m) => m.id === existing.memory_id);
+      if (picked && isTender(picked.body)) existing.memory_id = null;
+      return Response.json({ week: monday, ...existing });
+    }
 
     // Only a memory is ever featured. The family record -- births,
     // deaths, addresses, diagnoses -- is there to be searched, not to
-    // greet anyone on the home screen.
-    const featurable = ((mems ?? []) as any[]).filter((m) => m.kind !== 'knowledge');
+    // greet anyone on the home screen. A memory can be a hard one too,
+    // so it also has to pass the same rule as Home's look-back card.
+    const featurable = ((mems ?? []) as any[])
+      .filter((m) => m.kind !== 'knowledge' && !isTender(m.body));
     if (featurable.length === 0) return Response.json({ week: monday, memory_id: null, prompts: [] });
 
     const featured = featurable[Math.floor(Math.random() * featurable.length)];
