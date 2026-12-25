@@ -22,10 +22,6 @@ import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 import HintCard from '@/components/HintCard';
 import { supabase, PointSubmission } from '@/lib/supabase';
-import {
-  type FamilyCall, callOf, nextCall, daysToCall, DAY_NAMES,
-} from '@/supabase/functions/_shared/familyCall';
-import { type QuickAdd, normalizeQuickAdds } from '@/lib/quickAdds';
 
 // ── Design tokens (matches clark-cup-v3.html) ──────────────────
 const C = {
@@ -170,15 +166,6 @@ function statusPill(ev: { event_date: string; end_date: string | null }) {
   return null;
 }
 
-// The call shown in whoever's zone is reading it -- 10AM CST at home,
-// 4PM BST in London -- so the time is worked out as an absolute instant
-// and the device formats it.
-function callTimeLocal(call: FamilyCall): string {
-  return nextCall(call)
-    .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
-    .replace(':00', '');
-}
-
 export default function HomeScreen() {
   const router = useRouter();
   // The Coming Up tab sends people here to add an event, so that the
@@ -201,9 +188,6 @@ export default function HomeScreen() {
   const [addEventModal,    setAddEventModal]    = useState(false);
   const [standing,         setStanding]         = useState<{ place: number; tied: boolean; points: number; ahead: FamilyMember | null } | null>(null);
   const [hideRanks,        setHideRanks]        = useState<boolean | null>(null);
-  const [quickAdds,        setQuickAdds]        = useState<QuickAdd[]>([]);
-  const [call,             setCall]             = useState<FamilyCall | null>(null);
-  const [contestPoints,    setContestPoints]    = useState(100);
   const [showLater,        setShowLater]        = useState(false);
   const [newEventDate,     setNewEventDate]     = useState<Date>(new Date());
   const [newEventEnd,      setNewEventEnd]      = useState<Date>(new Date());
@@ -373,17 +357,10 @@ export default function HomeScreen() {
     if (!profile?.family_id) return;
     (async () => {
       const { data: fam } = await supabase
-        .from('families')
-        .select('hide_rankings_until, quick_adds, contest_points, call_day, call_time, call_tz')
+        .from('families').select('hide_rankings_until')
         .eq('id', profile.family_id).single();
       const until = (fam as any)?.hide_rankings_until as string | null;
       setHideRanks(!!until && new Date().toISOString().slice(0, 10) <= until);
-      // What this family decided is worth points, and whether they hold
-      // a weekly call at all. Both were fixed text here until families
-      // other than ours started signing up.
-      setQuickAdds(normalizeQuickAdds((fam as any)?.quick_adds) ?? []);
-      setContestPoints(Number((fam as any)?.contest_points) || 100);
-      setCall(callOf(fam as any));
     })();
   }, [profile?.family_id]);
 
@@ -487,32 +464,6 @@ export default function HomeScreen() {
   const shownFeed = feed.filter(
     (item) => !(hideRanks !== false && item.kind === 'rank_change'),
   );
-
-  // What "Earn this week" lists: the family's own Quick Add cards, with
-  // the weekly call pulled to the top and dated when they hold one, and
-  // the photo contest last because every family has it.
-  const callCard = call
-    ? quickAdds.find((q) => q.category === 'sunday_call')
-    : undefined;
-  // A card worth nothing is one the family emptied out, so it is left
-  // off -- but a call they scheduled is still worth showing even if they
-  // award no points for turning up.
-  const earnRows: { emoji: string; label: string; when?: string; points: number }[] = [
-    ...(call
-      ? [{
-          emoji:  callCard?.emoji || '📞',
-          label:  callCard?.label || 'Family Call',
-          when:   `${DAY_NAMES[call.day].slice(0, 3)}, ${callTimeLocal(call)} · ${daysToCall(call)}`,
-          points: callCard?.points ?? 0,
-        }]
-      : []),
-    ...quickAdds
-      .filter((q) => q !== callCard && q.points > 0)
-      .map((q) => ({ emoji: q.emoji, label: q.label, points: q.points })),
-    ...(contestPoints > 0
-      ? [{ emoji: '📸', label: 'Photo Contest', when: 'Due Monday, end of day', points: contestPoints }]
-      : []),
-  ];
 
   // "Coming up" means the next month, plus anything already under way.
   // A rolling 30 days rather than the calendar month, so the section
@@ -653,39 +604,6 @@ export default function HomeScreen() {
               </Text>
             </TouchableOpacity>
           )}
-        </View>
-
-        {/* ── EARN THIS WEEK ─────────────────────── */}
-        {/* The family's own Quick Add cards, plus the photo contest,
-            which every family has. A family that holds no weekly call
-            has no call row -- call_day is null for everyone but us. */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Earn this week</Text>
-          <View style={styles.card}>
-            {earnRows.map((row, i) => (
-              <View
-                key={`${row.label}-${i}`}
-                style={[styles.earnRow, i < earnRows.length - 1 && styles.rowBorder]}>
-                <View style={styles.earnIcon}><Text style={styles.earnEmoji}>{row.emoji}</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.earnName}>{row.label}</Text>
-                  {!!row.when && <Text style={styles.earnWhen}>{row.when}</Text>}
-                </View>
-                {row.points > 0 && (
-                  <View style={styles.earnPts}>
-                    <Text style={styles.earnPtsText}>+{row.points}</Text>
-                  </View>
-                )}
-              </View>
-            ))}
-
-            <TouchableOpacity
-              style={styles.earnCta}
-              activeOpacity={0.85}
-              onPress={() => router.push('/photo-contest')}>
-              <Text style={styles.earnCtaText}>Submit your photo</Text>
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* ── PENDING POINTS ─────────────────────────────── */}
@@ -996,17 +914,6 @@ const styles = StyleSheet.create({
   evDelete:      { fontSize: 13, color: C.inkDim, paddingLeft: 2 },
   evMore:        { alignSelf: 'center', paddingVertical: 9, paddingHorizontal: 16, marginTop: 8 },
   evMoreText:    { fontSize: 13, fontWeight: '700', color: C.green },
-
-  // Earn this week
-  earnRow:       { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16 },
-  earnIcon:      { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(58,107,74,0.10)', alignItems: 'center', justifyContent: 'center' },
-  earnEmoji:     { fontSize: 19 },
-  earnName:      { fontSize: 15, fontWeight: '700', color: C.ink },
-  earnWhen:      { fontSize: 13, color: C.inkMid, marginTop: 2 },
-  earnPts:       { paddingVertical: 5, paddingHorizontal: 11, borderRadius: 11, backgroundColor: 'rgba(28,26,22,0.05)' },
-  earnPtsText:   { fontSize: 13, fontWeight: '800', color: C.inkMid },
-  earnCta:       { backgroundColor: C.green, borderRadius: 14, paddingVertical: 15, alignItems: 'center', marginHorizontal: 16, marginBottom: 16, marginTop: 2 },
-  earnCtaText:   { fontSize: 15, fontWeight: '700', color: '#fff' },
 
   // Memories
   standBackdrop: { flex: 1, backgroundColor: 'rgba(20,18,15,0.55)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36 },
