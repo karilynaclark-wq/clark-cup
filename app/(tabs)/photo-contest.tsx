@@ -19,6 +19,8 @@ import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
 import NaturalImage from '@/components/NaturalImage';
 import HintCard from '@/components/HintCard';
+import FamilyLogo from '@/components/FamilyLogo';
+import ProfileButton from '@/components/ProfileButton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 
@@ -86,7 +88,7 @@ export default function PhotoContestScreen() {
   const scroller = useRef<ScrollView>(null);
   const weekTops = useRef<Record<string, number>>({});
   const jumped = useRef(false);
-  const { profile } = useAuth();
+  const { profile, familyName } = useAuth();
   const [entries, setEntries]   = useState<Entry[]>([]);
   const [votes, setVotes]       = useState<Vote[]>([]);
   const [loading, setLoading]   = useState(true);
@@ -293,16 +295,18 @@ export default function PhotoContestScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="dark" />
-      <View style={styles.navBar}>
-        {router.canGoBack() ? (
-          <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Text style={styles.back}>‹ Back</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 54 }} />
-        )}
-        <Text style={styles.navTitle}>Photo Contest</Text>
-        <View style={{ width: 54 }} />
+      {/* The same header every tab has. This was a page of its own
+          before it became a tab, and kept the back arrow with it. */}
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <View style={styles.logoRow}>
+            <FamilyLogo />
+            <Text style={styles.logoText} numberOfLines={1}>{familyName ?? 'Family Cup'}</Text>
+          </View>
+          <ProfileButton />
+        </View>
+        <Text style={styles.pageLabel}>Every week</Text>
+        <Text style={styles.pageTitle}>Photos.</Text>
       </View>
 
       <ScrollView
@@ -502,12 +506,12 @@ const styles = StyleSheet.create({
   viewerHeart:   { fontSize: 30 },
 
   container: { flex: 1, backgroundColor: C.bg },
-  navBar: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingVertical: 12,
-  },
-  back:     { fontSize: 16, color: C.accent, fontWeight: '600' },
-  navTitle: { fontSize: 17, fontWeight: '700', color: C.ink },
+  header:     { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20 },
+  headerTop:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 },
+  logoRow:    { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  logoText:   { fontSize: 15, fontWeight: '600', color: C.ink },
+  pageLabel:  { fontSize: 13, fontWeight: '500', color: C.inkMid, marginBottom: 2 },
+  pageTitle:  { fontSize: 52, fontWeight: '400', lineHeight: 48, letterSpacing: -1.5, color: C.ink, fontStyle: 'italic' },
   scroll:   { paddingBottom: 40 },
 
   rules: { fontSize: 14, color: C.inkMid, lineHeight: 20, paddingHorizontal: 20, marginBottom: 24 },

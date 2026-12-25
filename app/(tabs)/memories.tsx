@@ -23,6 +23,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { householdOf, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
 import HintCard from '@/components/HintCard';
+import FamilyLogo from '@/components/FamilyLogo';
+import ProfileButton from '@/components/ProfileButton';
 
 const C = {
   bg:       '#f5f0e8',
@@ -117,8 +119,8 @@ function whenLabel(m: Memory): string {
 
 export default function Memories() {
   const router = useRouter();
-  const { q, add } = useLocalSearchParams<{ q?: string; add?: string }>();
-  const { profile } = useAuth();
+  const { q, add, answer } = useLocalSearchParams<{ q?: string; add?: string; answer?: string }>();
+  const { profile, familyName } = useAuth();
   const input = useRef<TextInput>(null);
 
   const [memories, setMemories] = useState<Memory[]>([]);
@@ -224,8 +226,15 @@ export default function Memories() {
   useEffect(() => {
     if (handed.current) return;
     if (q) { handed.current = true; setDraft(String(q)); setTimeout(() => sendText(String(q)), 60); }
+    // Picked off the questions page: put it up to be answered rather
+    // than sent, and open the keyboard.
+    else if (answer) {
+      handed.current = true;
+      setAnswering(String(answer));
+      setTimeout(() => input.current?.focus(), 350);
+    }
     else if (add) { handed.current = true; setTimeout(() => input.current?.focus(), 350); }
-  }, [q, add]);
+  }, [q, add, answer]);
 
   const ask = askable && weeklyAsk(
     askable,
@@ -310,16 +319,18 @@ export default function Memories() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
 
+      {/* The same header every tab has. This was a page of its own
+          before it became a tab, and kept the back arrow with it. */}
       <View style={styles.header}>
-        {router.canGoBack() ? (
-          <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Text style={styles.back}>‹</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 18 }} />
-        )}
-        <Text style={styles.title} numberOfLines={2}>Memories and Family Knowledge</Text>
-        <View style={{ width: 18 }} />
+        <View style={styles.headerTop}>
+          <View style={styles.logoRow}>
+            <FamilyLogo />
+            <Text style={styles.logoText} numberOfLines={1}>{familyName ?? 'Family Cup'}</Text>
+          </View>
+          <ProfileButton />
+        </View>
+        <Text style={styles.pageLabel}>Memories and family knowledge</Text>
+        <Text style={styles.pageTitle}>Knowledge.</Text>
       </View>
 
       <KeyboardAvoidingView
@@ -390,17 +401,23 @@ export default function Memories() {
 
           {/* ── Something worth writing down ─────────────────── */}
           {ask && !answering && turns.length === 0 && (
-            <TouchableOpacity
-              style={styles.askBox}
-              activeOpacity={0.85}
-              onPress={startAnswer}>
-              <Text style={styles.askLabel}>Weekly Memory Addition</Text>
-              <Text style={styles.askQ}>{ask.question}</Text>
-              <Text style={styles.askHint}>
-                Worth 50 points. Say roughly when it happened — even just the year — and it
-                files itself{ask.who ? ` under ${ask.who}` : ' with the family memories'}.
-              </Text>
-            </TouchableOpacity>
+            <View style={styles.askBox}>
+              <TouchableOpacity activeOpacity={0.85} onPress={startAnswer}>
+                <Text style={styles.askLabel}>Weekly Memory Addition</Text>
+                <Text style={styles.askQ}>{ask.question}</Text>
+                <Text style={styles.askHint}>
+                  Worth 50 points. Say roughly when it happened — even just the year — and it
+                  files itself{ask.who ? ` under ${ask.who}` : ' with the family memories'}.
+                </Text>
+              </TouchableOpacity>
+              {/* No answer to this one? There are others. */}
+              <TouchableOpacity
+                style={styles.askSkip}
+                activeOpacity={0.7}
+                onPress={() => router.push('/questions' as never)}>
+                <Text style={styles.askSkipText}>Skip — show me other questions ›</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           {/* ── Flashbacks ───────────────────────────────────── */}
@@ -494,9 +511,12 @@ export default function Memories() {
 
 const styles = StyleSheet.create({
   container:   { flex: 1, backgroundColor: C.bg },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
-  back:        { fontSize: 32, color: C.ink, lineHeight: 34 },
-  title:       { flex: 1, fontSize: 17, fontWeight: '700', color: C.ink, textAlign: 'center', paddingHorizontal: 8 },
+  header:      { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20 },
+  headerTop:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 },
+  logoRow:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  logoText:    { fontSize: 15, fontWeight: '600', color: C.ink },
+  pageLabel:   { fontSize: 13, fontWeight: '500', color: C.inkMid, marginBottom: 2 },
+  pageTitle:   { fontSize: 52, fontWeight: '400', lineHeight: 48, letterSpacing: -1.5, color: C.ink, fontStyle: 'italic' },
 
   body:        { paddingHorizontal: 20, paddingBottom: 20, gap: 10 },
 
@@ -513,6 +533,8 @@ const styles = StyleSheet.create({
   askBox:       { backgroundColor: 'rgba(212,95,46,0.07)', borderRadius: 18, padding: 18, marginTop: 12, borderWidth: 1, borderColor: 'rgba(212,95,46,0.18)' },
   askLabel:     { fontSize: 11, fontWeight: '800', color: C.accent, textTransform: 'uppercase', letterSpacing: 0.8 },
   askQ:         { fontSize: 17, fontWeight: '700', color: C.ink, lineHeight: 23, marginTop: 10 },
+  askSkip:      { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(28,26,22,0.08)' },
+  askSkipText:  { fontSize: 13, fontWeight: '700', color: C.accent },
   askHint:      { fontSize: 12, color: C.inkMid, lineHeight: 18, marginTop: 8 },
 
   answering:    { flexDirection: 'row', gap: 12, backgroundColor: 'rgba(212,95,46,0.07)', borderRadius: 18, padding: 16, marginHorizontal: 20, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(212,95,46,0.18)' },
