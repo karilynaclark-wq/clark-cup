@@ -125,7 +125,7 @@ export default function KnowledgePerson() {
     setNote(null);
     try {
       const { data, error } = await supabase.functions.invoke('memories', {
-        body: { text, person },
+        body: { text, person, ...(ask ? { ask: String(ask) } : {}) },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
