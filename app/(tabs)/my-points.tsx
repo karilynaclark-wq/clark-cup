@@ -42,15 +42,18 @@ const C = {
   greenLt:  '#5a9b6e',
 };
 
-// The colours this family's bars have always been. Anyone else is given
-// one from the palette by position, which used to be a hash of the first
-// letter -- so two members whose names began the same shared a colour.
+// Colours chosen for particular people. Keyed on username, which is what
+// the chart and the activity dots are drawn from -- this family goes by
+// their house names, so the old keys (Kris, Kari, Mom...) matched nobody
+// and every bar fell through to a hash of the first letter. That hash
+// collided on G and S, so Gryffindor and Slytherin drew the same colour.
+// Anyone not named here is given a free colour by position instead.
 const PERSON_COLORS: Record<string, string> = {
-  Kris:  '#d45f2e',
-  Kari:  '#3a6b4a',
-  Mom:   '#7a6abf',
-  Kelly: '#c4860a',
-  Kyle:  '#2a7fa5',
+  Gryffindor: '#d45f2e',   // Kris
+  Hufflepuff: '#3a6b4a',   // Kari
+  Professor:  '#7a6abf',   // Mom
+  Ravenclaw:  '#c4860a',   // Kelly
+  Slytherin:  '#2a7fa5',   // Kyle
 };
 const PALETTE = ['#d45f2e','#3a6b4a','#7a6abf','#c4860a','#2a7fa5','#b45a7a','#4a7c8c','#9b6b3a'];
 
