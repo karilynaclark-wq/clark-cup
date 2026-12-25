@@ -21,7 +21,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Image } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { HOUSEHOLD, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
+import { householdOf, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
 
 const C = {
   bg:       '#f5f0e8',
@@ -136,14 +136,23 @@ export default function Memories() {
     back.setDate(back.getDate() - 364);
     const lastYearWeek = mondayOf(back);
 
-    const [{ data: mems }, { data: shots }] = await Promise.all([
+    const [{ data: mems }, { data: shots }, { data: fam }, { data: members }] = await Promise.all([
       supabase.from('memories')
         .select('id, body, happened_on, happened_text, people, source, created_by, created_at, profiles:created_by(username)')
         .order('created_at', { ascending: false }),
       supabase.from('photo_entries')
         .select('id, photo_url, caption, kind, profiles(username)')
         .eq('week_start', lastYearWeek),
+      // Who this family asks about. Set for the Clarks, because Dad is in
+      // the rotation and has no account; null for everyone else, who get
+      // their own members instead.
+      supabase.from('families').select('household').maybeSingle(),
+      supabase.from('profiles').select('username, first_name').order('created_at'),
     ]);
+    const household = householdOf(
+      (fam as any)?.household,
+      ((members ?? []) as any[]).map((m) => (m.first_name ?? '').trim() || m.username),
+    );
 
     const all = (mems ?? []) as any as Memory[];
     setMemories(all);
@@ -165,9 +174,9 @@ export default function Memories() {
     for (const attached of ['Lance', 'Eve', 'Brittany', 'Duke']) tally.delete(attached);
     setPeople(
       [...tally.entries()]
-        .filter(([name, n]) => n >= 5 || HOUSEHOLD.includes(name))
+        .filter(([name, n]) => n >= 5 || household.includes(name))
         .sort((a, b) => {
-          const ia = HOUSEHOLD.indexOf(a[0]), ib = HOUSEHOLD.indexOf(b[0]);
+          const ia = household.indexOf(a[0]), ib = household.indexOf(b[0]);
           if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
           return b[1] - a[1];
         })
@@ -176,7 +185,7 @@ export default function Memories() {
 
     // This week's nudge. The household first, so it asks about family
     // rather than about Grammy's neighbour.
-    setAskable(HOUSEHOLD.filter((n) => tally.has(n)));
+    setAskable(household.filter((n) => tally.has(n)));
 
     setLastYear((shots ?? []) as any);
     setLoading(false);

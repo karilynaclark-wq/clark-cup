@@ -1,4 +1,4 @@
-// Clark Cup deep-link bouncer.
+// Family Cup deep-link bouncer.
 //
 // Mail clients sanitise href values and drop unknown schemes, so a
 // clarkcup:// link in an email arrives stripped: styled text with

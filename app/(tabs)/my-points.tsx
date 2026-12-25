@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -19,6 +19,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase, PointSubmission, Profile } from '@/lib/supabase';
+import {
+  type QuickAdd, MAX_QUICK_ADDS, DEFAULT_QUICK_ADDS,
+  blankQuickAdd, normalizeQuickAdds,
+} from '@/lib/quickAdds';
 import { pointLabel } from '@/lib/points';
 import { useAuth } from '@/context/AuthContext';
 import FamilyLogo from '@/components/FamilyLogo';
@@ -38,6 +42,9 @@ const C = {
   greenLt:  '#5a9b6e',
 };
 
+// The colours this family's bars have always been. Anyone else is given
+// one from the palette by position, which used to be a hash of the first
+// letter -- so two members whose names began the same shared a colour.
 const PERSON_COLORS: Record<string, string> = {
   Kris:  '#d45f2e',
   Kari:  '#3a6b4a',
@@ -45,9 +52,23 @@ const PERSON_COLORS: Record<string, string> = {
   Kelly: '#c4860a',
   Kyle:  '#2a7fa5',
 };
-const FALLBACK_COLORS = ['#d45f2e','#3a6b4a','#7a6abf','#c4860a','#2a7fa5','#b45a7a'];
-function personColor(name: string) {
-  return PERSON_COLORS[name] ?? FALLBACK_COLORS[Math.abs(name.charCodeAt(0)) % FALLBACK_COLORS.length];
+const PALETTE = ['#d45f2e','#3a6b4a','#7a6abf','#c4860a','#2a7fa5','#b45a7a','#4a7c8c','#9b6b3a'];
+
+// Hands out a distinct colour per member, taking them in name order so
+// the same person keeps the same colour, and skipping any colour this
+// family's own names already claim.
+function makePersonColor(members: string[]) {
+  const taken = new Set(members.filter((n) => PERSON_COLORS[n]).map((n) => PERSON_COLORS[n]));
+  const free  = PALETTE.filter((c) => !taken.has(c));
+  const given = new Map<string, string>();
+  let next = 0;
+  for (const name of members) {
+    if (PERSON_COLORS[name]) continue;
+    given.set(name, free[next % free.length] ?? PALETTE[next % PALETTE.length]);
+    next += 1;
+  }
+  return (name: string) =>
+    PERSON_COLORS[name] ?? given.get(name) ?? PALETTE[name.length % PALETTE.length];
 }
 
 type ActivityItem = PointSubmission & { profiles?: { username: string; avatar_url: string | null } };
@@ -86,26 +107,6 @@ function buildFlatList(items: ActivityItem[]): FlatRow[] {
 // A Quick Add card. `category` is fixed when the card is created and
 // never edited, so renaming a card does not rewrite the history of the
 // points already filed under it.
-type QuickAdd = { emoji: string; label: string; points: number; category: string };
-
-const MAX_QUICK_ADDS = 4;
-
-// A new family starts with none: what counts for points is theirs to
-// decide, so they build the cards rather than inherit ours.
-const DEFAULT_QUICK_ADDS: QuickAdd[] = [];
-
-// What the first four slots used to mean, back when they were fixed.
-// Families who set theirs up then have {label, points} saved with the
-// emoji and category implied by position, so fill those back in.
-const LEGACY_SLOTS = [
-  { emoji: '📞', category: 'sunday_call' },
-  { emoji: '🎲', category: 'board_game' },
-  { emoji: '🍳', category: 'recipe' },
-  { emoji: '🤝', category: 'miscellaneous' },
-];
-
-const blankQuickAdd = (): QuickAdd => ({ emoji: '⭐️', label: '', points: 10, category: 'miscellaneous' });
-
 const CHART_H = 140;
 
 export default function PointsScreen() {
@@ -113,6 +114,11 @@ export default function PointsScreen() {
   const { profile: myProfile, user, refreshProfile, familyName } = useAuth();
   const [flatRows,   setFlatRows]   = useState<FlatRow[]>([]);
   const [profiles,   setProfiles]   = useState<Profile[]>([]);
+  // Bar and dot colours, settled once per family rather than per name.
+  const personColor = useMemo(
+    () => makePersonColor(profiles.map((p) => p.username)),
+    [profiles],
+  );
   // Set while the family has chosen not to see where anyone stands.
   const [hideUntil,  setHideUntil]  = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -155,22 +161,9 @@ export default function PointsScreen() {
       .eq('id', myProfile.family_id)
       .maybeSingle()
       .then(({ data }) => {
-        const saved = (data as any)?.quick_adds;
         setAddsLoaded(true);
-        if (!Array.isArray(saved) || saved.length === 0) return;
-        // Saved before the photo contest moved to its own page: drop that slot.
-        const wasPhotoShape = saved.length === 4 && /photo/i.test(saved[1]?.label ?? '');
-        const base = wasPhotoShape ? [saved[0], saved[2], saved[3]] : saved;
-        // Cards saved before emoji and category were editable carry neither,
-        // so fall back to what that position used to mean. Nothing is
-        // dropped: a family who set up four keeps four.
-        const restored: QuickAdd[] = base.slice(0, MAX_QUICK_ADDS).map((q: any, i: number) => ({
-          emoji:    q?.emoji || LEGACY_SLOTS[i]?.emoji || '⭐️',
-          label:    q?.label ?? '',
-          points:   Number(q?.points) || 10,
-          category: q?.category || LEGACY_SLOTS[i]?.category || 'miscellaneous',
-        }));
-        setQuickAdds(restored);
+        const restored = normalizeQuickAdds((data as any)?.quick_adds);
+        if (restored) setQuickAdds(restored);
       });
   }, [myProfile?.family_id]);
 

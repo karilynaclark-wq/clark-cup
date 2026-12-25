@@ -23,6 +23,10 @@ import ProfileButton from '@/components/ProfileButton';
 import NaturalImage from '@/components/NaturalImage';
 import { supabase, PointSubmission } from '@/lib/supabase';
 import { isTender } from '@/supabase/functions/_shared/tender';
+import {
+  type FamilyCall, callOf, nextCall, daysToCall, DAY_NAMES,
+} from '@/supabase/functions/_shared/familyCall';
+import { type QuickAdd, normalizeQuickAdds } from '@/lib/quickAdds';
 
 // ── Design tokens (matches clark-cup-v3.html) ──────────────────
 const C = {
@@ -122,7 +126,6 @@ const formatEventDate = (start: Date, end: Date | null) => {
 // "2026-06-15" in local time, for sorting (toISOString would shift the day)
 const toISODate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const CHICAGO = 'America/Chicago';
 
 // A stored date becomes words; anything already in words is left alone.
 function lbDate(when: string): string {
@@ -180,36 +183,11 @@ function statusPill(ev: { event_date: string; end_date: string | null }) {
   return null;
 }
 
-// "in 3 days" for the next Sunday call, counted in Chicago so it matches
-// when the call actually is.
-function daysToSunday(): string {
-  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: CHICAGO, weekday: 'short' })
-    .format(new Date());
-  const i = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(weekday);
-  const until = (7 - i) % 7;
-  return until === 0 ? 'today' : until === 1 ? 'tomorrow' : `in ${until} days`;
-}
-
-// The family call is 10am in Chicago. Everyone should see it in their own
-// zone -- 10AM CST at home, 4PM BST in London -- so work out the actual
-// instant of the next Sunday 10am Chicago, then let the device format it.
-function familyCallLocal(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: CHICAGO, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short',
-  }).formatToParts(new Date());
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(get('weekday'));
-  const untilSunday = (7 - days) % 7;
-
-  const base = new Date(`${get('year')}-${get('month')}-${get('day')}T15:00:00Z`);
-  base.setUTCDate(base.getUTCDate() + untilSunday);
-  // 15:00Z is 9 or 10 in Chicago depending on daylight saving; nudge onto 10.
-  const chicagoHour = Number(new Intl.DateTimeFormat('en-US', {
-    timeZone: CHICAGO, hour: '2-digit', hour12: false,
-  }).format(base));
-  const instant = new Date(base.getTime() + (10 - chicagoHour) * 3600000);
-
-  return instant
+// The call shown in whoever's zone is reading it -- 10AM CST at home,
+// 4PM BST in London -- so the time is worked out as an absolute instant
+// and the device formats it.
+function callTimeLocal(call: FamilyCall): string {
+  return nextCall(call)
     .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
     .replace(':00', '');
 }
@@ -235,10 +213,11 @@ export default function HomeScreen() {
   const [newEventFor,      setNewEventFor]      = useState<string | null>(null);
   const [addEventModal,    setAddEventModal]    = useState(false);
   const [standing,         setStanding]         = useState<{ place: number; tied: boolean; points: number; ahead: FamilyMember | null } | null>(null);
-  const [dadsStuff,        setDadsStuff]        = useState(false);
   const [hideRanks,        setHideRanks]        = useState<boolean | null>(null);
+  const [quickAdds,        setQuickAdds]        = useState<QuickAdd[]>([]);
+  const [call,             setCall]             = useState<FamilyCall | null>(null);
+  const [contestPoints,    setContestPoints]    = useState(100);
   const [lookback,         setLookback]         = useState<Lookback | null>(null);
-  const [dadsCount,        setDadsCount]        = useState(0);
   const [showLater,        setShowLater]        = useState(false);
   const [newEventDate,     setNewEventDate]     = useState<Date>(new Date());
   const [newEventEnd,      setNewEventEnd]      = useState<Date>(new Date());
@@ -449,19 +428,21 @@ export default function HomeScreen() {
     })();
   }, [profile?.family_id]);
 
-  // A temporary section, switched on per family, so it can be turned
-  // off again without shipping anything.
   useEffect(() => {
     if (!profile?.family_id) return;
     (async () => {
-      const [{ data: fam }, { count }] = await Promise.all([
-        supabase.from('families').select('dads_stuff, hide_rankings_until').eq('id', profile.family_id).single(),
-        supabase.from('dads_stuff_items').select('id', { count: 'exact', head: true }),
-      ]);
-      setDadsStuff(!!(fam as any)?.dads_stuff);
+      const { data: fam } = await supabase
+        .from('families')
+        .select('hide_rankings_until, quick_adds, contest_points, call_day, call_time, call_tz')
+        .eq('id', profile.family_id).single();
       const until = (fam as any)?.hide_rankings_until as string | null;
       setHideRanks(!!until && new Date().toISOString().slice(0, 10) <= until);
-      setDadsCount(count ?? 0);
+      // What this family decided is worth points, and whether they hold
+      // a weekly call at all. Both were fixed text here until families
+      // other than ours started signing up.
+      setQuickAdds(normalizeQuickAdds((fam as any)?.quick_adds) ?? []);
+      setContestPoints(Number((fam as any)?.contest_points) || 100);
+      setCall(callOf(fam as any));
     })();
   }, [profile?.family_id]);
 
@@ -565,6 +546,32 @@ export default function HomeScreen() {
   const shownFeed = feed.filter(
     (item) => !(hideRanks !== false && item.kind === 'rank_change'),
   );
+
+  // What "Earn this week" lists: the family's own Quick Add cards, with
+  // the weekly call pulled to the top and dated when they hold one, and
+  // the photo contest last because every family has it.
+  const callCard = call
+    ? quickAdds.find((q) => q.category === 'sunday_call')
+    : undefined;
+  // A card worth nothing is one the family emptied out, so it is left
+  // off -- but a call they scheduled is still worth showing even if they
+  // award no points for turning up.
+  const earnRows: { emoji: string; label: string; when?: string; points: number }[] = [
+    ...(call
+      ? [{
+          emoji:  callCard?.emoji || '📞',
+          label:  callCard?.label || 'Family Call',
+          when:   `${DAY_NAMES[call.day].slice(0, 3)}, ${callTimeLocal(call)} · ${daysToCall(call)}`,
+          points: callCard?.points ?? 0,
+        }]
+      : []),
+    ...quickAdds
+      .filter((q) => q !== callCard && q.points > 0)
+      .map((q) => ({ emoji: q.emoji, label: q.label, points: q.points })),
+    ...(contestPoints > 0
+      ? [{ emoji: '📸', label: 'Photo Contest', when: 'Due Monday, end of day', points: contestPoints }]
+      : []),
+  ];
 
   // "Coming up" means the next month, plus anything already under way.
   // A rolling 30 days rather than the calendar month, so the section
@@ -705,27 +712,29 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* ── EARN THIS WEEK ─────────────────────────────── */}
+        {/* ── EARN THIS WEEK ─────────────────────── */}
+        {/* The family's own Quick Add cards, plus the photo contest,
+            which every family has. A family that holds no weekly call
+            has no call row -- call_day is null for everyone but us. */}
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>Earn this week</Text>
           <View style={styles.card}>
-            <View style={[styles.earnRow, styles.rowBorder]}>
-              <View style={styles.earnIcon}><Text style={styles.earnEmoji}>📞</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.earnName}>Sunday Call</Text>
-                <Text style={styles.earnWhen}>Sun, {familyCallLocal()} · {daysToSunday()}</Text>
+            {earnRows.map((row, i) => (
+              <View
+                key={`${row.label}-${i}`}
+                style={[styles.earnRow, i < earnRows.length - 1 && styles.rowBorder]}>
+                <View style={styles.earnIcon}><Text style={styles.earnEmoji}>{row.emoji}</Text></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.earnName}>{row.label}</Text>
+                  {!!row.when && <Text style={styles.earnWhen}>{row.when}</Text>}
+                </View>
+                {row.points > 0 && (
+                  <View style={styles.earnPts}>
+                    <Text style={styles.earnPtsText}>+{row.points}</Text>
+                  </View>
+                )}
               </View>
-              <View style={styles.earnPts}><Text style={styles.earnPtsText}>+50</Text></View>
-            </View>
-
-            <View style={styles.earnRow}>
-              <View style={styles.earnIcon}><Text style={styles.earnEmoji}>📸</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.earnName}>Photo Contest</Text>
-                <Text style={styles.earnWhen}>Due Monday, end of day</Text>
-              </View>
-              <View style={styles.earnPts}><Text style={styles.earnPtsText}>+100</Text></View>
-            </View>
+            ))}
 
             <TouchableOpacity
               style={styles.earnCta}
@@ -854,26 +863,6 @@ export default function HomeScreen() {
                   {!!lookback.when && <Text style={styles.lbWhen}>{lbDate(lookback.when)}</Text>}
                 </>
               )}
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* ── DAD'S STUFF (temporary) ─────────────────────── */}
-        {dadsStuff && (
-          <View style={styles.section}>
-            <TouchableOpacity
-              style={styles.dadsCard}
-              onPress={() => router.push('/dads-stuff' as never)}
-              activeOpacity={0.85}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.dadsTitle}>Dad's Stuff</Text>
-                <Text style={styles.dadsSub}>
-                  {dadsCount === 0
-                    ? 'Photos of things to go through'
-                    : `${dadsCount} ${dadsCount === 1 ? 'thing' : 'things'} — say what you'd like to keep`}
-                </Text>
-              </View>
-              <Text style={styles.dadsChev}>›</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -1083,9 +1072,6 @@ const styles = StyleSheet.create({
   lbBody:      { fontSize: 16, color: C.ink, lineHeight: 23 },
   lbWhen:      { fontSize: 12, color: C.inkMid, marginTop: 6 },
 
-  dadsCard:      { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 20, paddingVertical: 18, paddingHorizontal: 20, borderLeftWidth: 4, borderLeftColor: C.green },
-  dadsTitle:     { fontSize: 18, fontWeight: '700', color: C.ink },
-  dadsSub:       { fontSize: 13, color: C.inkMid, marginTop: 3 },
   // A plain white panel that rows sit inside.
   card:          { backgroundColor: C.card, borderRadius: 20, overflow: 'hidden' },
   rowBorder:     { borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.07)' },
@@ -1118,7 +1104,6 @@ const styles = StyleSheet.create({
   earnCtaText:   { fontSize: 15, fontWeight: '700', color: '#fff' },
 
   // Memories
-  dadsChev:      { fontSize: 26, color: C.inkDim, marginLeft: 10 },
   standBackdrop: { flex: 1, backgroundColor: 'rgba(20,18,15,0.55)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36 },
   standCard:     { width: '100%', backgroundColor: C.card, borderRadius: 26, paddingVertical: 30, paddingHorizontal: 26, alignItems: 'center' },
   standCrest:    { fontSize: 44, marginBottom: 10 },

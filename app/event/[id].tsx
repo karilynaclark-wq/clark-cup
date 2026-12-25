@@ -24,7 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const TILE = (SCREEN_W - 20 * 2 - 10) / 2;
-const QUALITY = 0.4;              // same as Dad's Stuff: ~1MB, not 5
+const QUALITY = 0.4;              // keeps an upload near 1MB rather than 5
 
 const C = {
   bg:     '#f5f0e8',
