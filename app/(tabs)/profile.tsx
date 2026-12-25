@@ -521,6 +521,21 @@ export default function ProfileScreen() {
             ))}
           </View>
 
+          {/* ── HOW IT WORKS ─────────────────────────────── */}
+          {/* Everything the first-visit hint cards say, kept somewhere
+              nothing can dismiss. */}
+          <TouchableOpacity
+            style={styles.guideRow}
+            onPress={() => router.push('/how-it-works' as never)}
+            activeOpacity={0.7}>
+            <Text style={styles.guideEmoji}>💡</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.guideLabel}>How it works</Text>
+              <Text style={styles.guideDetail}>What each tab is for, and how points get approved</Text>
+            </View>
+            <Text style={styles.guideChevron}>›</Text>
+          </TouchableOpacity>
+
           {/* ── SIGN OUT ─────────────────────────────────── */}
           <View style={[styles.btnWrap, { paddingTop: 20, paddingBottom: 8 }]}>
             <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut} activeOpacity={0.8}>
@@ -632,6 +647,11 @@ const styles = StyleSheet.create({
   memberName:   { fontSize: 15, color: C.ink },
   memberRemove: { fontSize: 13, fontWeight: '600', color: '#b3261e' },
   familyHint:    { fontSize: 12, color: C.inkMid, lineHeight: 18 },
+  guideRow:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 18, marginHorizontal: 20, marginTop: 20, borderWidth: 1, borderColor: C.border, paddingVertical: 14, paddingHorizontal: 16 },
+  guideEmoji:    { fontSize: 20 },
+  guideLabel:    { fontSize: 15, fontWeight: '600', color: C.ink },
+  guideDetail:   { fontSize: 12, color: C.inkMid, marginTop: 2 },
+  guideChevron:  { fontSize: 24, color: C.inkDim },
   notifyCard:    { backgroundColor: C.card, borderRadius: 18, marginHorizontal: 20, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   notifyRow:     { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 },
   notifyBorder:  { borderBottomWidth: 1, borderBottomColor: C.border },

@@ -27,6 +27,7 @@ import { pointLabel } from '@/lib/points';
 import { useAuth } from '@/context/AuthContext';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
+import HintCard from '@/components/HintCard';
 
 // ── Design tokens ──────────────────────────────────────────────
 const C = {
@@ -404,6 +405,8 @@ export default function PointsScreen() {
         <Text style={styles.pageLabel}>Standings</Text>
         <Text style={styles.pageTitle}>The Cup.</Text>
       </View>
+
+      <HintCard hintKey="cup" />
 
       {/* ── WHERE EVERYONE STANDS ──────────────────────── */}
       {rankingsHidden && (

@@ -18,6 +18,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
 import NaturalImage from '@/components/NaturalImage';
+import HintCard from '@/components/HintCard';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 
@@ -310,6 +311,8 @@ export default function PhotoContestScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.inkDim} />}
       >
+        <HintCard hintKey="photos" />
+
         <Text style={styles.rules}>
           Submit your photo by EOD Monday, then vote by EOD Tuesday.
         </Text>
