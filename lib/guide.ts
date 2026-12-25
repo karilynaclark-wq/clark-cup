@@ -38,7 +38,7 @@ export const GUIDE: GuideEntry[] = [
     key: 'knowledge',
     emoji: '📅',
     title: 'Knowledge',
-    body: "What's coming up, and your family's own record — stories, dates, who was there. Search it, or answer the week's question to add to it.",
+    body: "Your family's own record — stories, dates, who was there. Search it, look back at older photos, or answer the week's question, which is worth 100 points.",
   },
 ];
 

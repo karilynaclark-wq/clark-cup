@@ -298,6 +298,10 @@ Deno.serve(async (req) => {
       people,
       source: 'app',
       kind: person ? 'knowledge' : 'memory',
+      // Answering the week's question is worth 100 rather than 10, and
+      // this is what the trigger goes on. Set only when the app handed
+      // us the question it asked, never from anything the person typed.
+      from_ask: !!ask,
       created_by: profile.id,
     }).select('id, body, happened_on, happened_text, people').single();
 

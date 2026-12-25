@@ -39,7 +39,15 @@ type Entry = {
   people: string[];
   created_by: string | null;
   kind: 'memory' | 'knowledge';
+  // Set when this entry is a trip or occasion somebody put on the
+  // calendar. Those can be opened to add photos.
+  event_id: string | null;
+  memory_photos?: { count: number }[];
 };
+
+// The page can also be opened for the whole record rather than one
+// person. Everything else on it works the same.
+const EVERYONE = 'Everyone';
 
 // Most of the record is worded rather than dated -- "August 1983",
 // "September 1974 to June 1975" -- so sorting on happened_on alone sent
@@ -104,11 +112,13 @@ export default function KnowledgePerson() {
   }, [ask]);
 
   const fetchData = useCallback(async () => {
-    const { data } = await supabase
+    const all = person === EVERYONE;
+    let q = supabase
       .from('memories')
-      .select('id, body, happened_on, happened_text, people, created_by, kind')
-      .contains('people', [person])
+      .select('id, body, happened_on, happened_text, people, created_by, kind, event_id, memory_photos(count)')
       .order('happened_on', { ascending: true, nullsFirst: false });
+    if (!all) q = q.contains('people', [person]);
+    const { data } = await q;
     const rows = ((data ?? []) as any as Entry[])
       .sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || a.body.localeCompare(b.body));
     setEntries(rows);
@@ -125,7 +135,7 @@ export default function KnowledgePerson() {
     setNote(null);
     try {
       const { data, error } = await supabase.functions.invoke('memories', {
-        body: { text, person, ...(ask ? { ask: String(ask) } : {}) },
+        body: { text, ...(person === EVERYONE ? {} : { person }), ...(ask ? { ask: String(ask) } : {}) },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
@@ -170,22 +180,37 @@ export default function KnowledgePerson() {
     <View key={b.year || 'undated'} style={styles.block}>
       <Text style={styles.year}>{b.year || 'No year recorded'}</Text>
       <View style={styles.card}>
-        {b.items.map((en, i) => (
-          <View key={en.id} style={[styles.row, i < b.items.length - 1 && styles.rowBorder]}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowBody}>{en.body}</Text>
-              {!!whenLabel(en) && <Text style={styles.rowWhen}>{whenLabel(en)}</Text>}
+        {b.items.map((en, i) => {
+          // An entry that came from the calendar keeps its event, so the
+          // trip it records can be opened and photographed.
+          const shots = en.memory_photos?.[0]?.count ?? 0;
+          return (
+            <View key={en.id} style={[styles.row, i < b.items.length - 1 && styles.rowBorder]}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowBody}>{en.body}</Text>
+                {!!whenLabel(en) && <Text style={styles.rowWhen}>{whenLabel(en)}</Text>}
+                {!!en.event_id && (
+                  <TouchableOpacity
+                    style={styles.photoBtn}
+                    activeOpacity={0.7}
+                    onPress={() => router.push(`/event/${en.event_id}` as never)}>
+                    <Text style={styles.photoBtnText}>
+                      {shots === 0 ? 'Add photos' : `${shots} ${shots === 1 ? 'photo' : 'photos'}`}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {en.created_by === profile?.id && (
+                <TouchableOpacity
+                  onPress={() => remove(en)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="Remove this">
+                  <Text style={styles.rowX}>✕</Text>
+                </TouchableOpacity>
+              )}
             </View>
-            {en.created_by === profile?.id && (
-              <TouchableOpacity
-                onPress={() => remove(en)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityLabel="Remove this">
-                <Text style={styles.rowX}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -211,7 +236,7 @@ export default function KnowledgePerson() {
             <Text style={styles.askQ}>{ask}</Text>
             <Text style={styles.askHint}>
               Include roughly when — even just the year — so it lands in the right place
-              on {person}'s timeline.
+              {person === EVERYONE ? ' on the timeline' : ` on ${person}'s timeline`}.
             </Text>
           </View>
         )}
@@ -222,7 +247,7 @@ export default function KnowledgePerson() {
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
-            placeholder={ask ? 'Type your answer…' : `Add something about ${person}…`}
+            placeholder={ask ? 'Type your answer…' : person === EVERYONE ? 'Add something to the family record…' : `Add something about ${person}…`}
             placeholderTextColor={C.inkDim}
             multiline
             maxLength={2000}
@@ -293,5 +318,7 @@ const styles = StyleSheet.create({
   rowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.07)' },
   rowBody:   { fontSize: 15, color: C.ink, lineHeight: 21 },
   rowWhen:   { fontSize: 12, color: C.inkMid, marginTop: 4 },
+  photoBtn:    { alignSelf: 'flex-start', marginTop: 8, backgroundColor: 'rgba(58,107,74,0.10)', borderRadius: 13, paddingVertical: 5, paddingHorizontal: 11 },
+  photoBtnText:{ fontSize: 12, fontWeight: '700', color: '#3a6b4a' },
   rowX:      { fontSize: 14, color: C.inkDim, paddingTop: 2 },
 });
