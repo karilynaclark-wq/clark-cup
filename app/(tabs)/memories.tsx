@@ -397,7 +397,7 @@ export default function Memories() {
               <Text style={styles.askLabel}>Weekly Memory Addition</Text>
               <Text style={styles.askQ}>{ask.question}</Text>
               <Text style={styles.askHint}>
-                Worth 100 points. Say roughly when it happened — even just the year — and it
+                Worth 50 points. Say roughly when it happened — even just the year — and it
                 files itself{ask.who ? ` under ${ask.who}` : ' with the family memories'}.
               </Text>
             </TouchableOpacity>
