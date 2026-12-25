@@ -27,6 +27,8 @@ const CHICAGO = 'America/Chicago';
 const CATEGORY_PHRASE: Record<string, string> = {
   sunday_call:   'the Sunday call',
   weekly_photo:  'the photo contest',
+  board_game:    'game night',
+  recipe:        'sharing a recipe',
   miscellaneous: 'services to the family',
 };
 
