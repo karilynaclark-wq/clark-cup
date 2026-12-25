@@ -17,11 +17,11 @@ import { Calendar } from 'react-native-calendars';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
+import { pointLabel } from '@/lib/points';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 import NaturalImage from '@/components/NaturalImage';
 import { supabase, PointSubmission } from '@/lib/supabase';
-import { pointLabel } from '@/lib/points';
 
 // ── Design tokens (matches clark-cup-v3.html) ──────────────────
 const C = {
