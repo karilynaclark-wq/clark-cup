@@ -208,7 +208,7 @@ export default function SignupScreen() {
                 style={styles.input}
                 value={familyName}
                 onChangeText={setFamilyName}
-                placeholder="e.g. The Clarks"
+                placeholder="e.g. The Smiths"
                 placeholderTextColor={COLORS.textSecondary}
                 autoCapitalize="words"
                 autoCorrect={false}
@@ -223,7 +223,7 @@ export default function SignupScreen() {
             style={styles.input}
             value={firstName}
             onChangeText={setFirstName}
-            placeholder={mode === 'join' ? 'e.g. Kyle' : 'e.g. Kari'}
+            placeholder="e.g. Alex"
             placeholderTextColor={COLORS.textSecondary}
             autoCapitalize="words"
             autoCorrect={false}
@@ -239,7 +239,7 @@ export default function SignupScreen() {
             style={styles.input}
             value={lastName}
             onChangeText={setLastName}
-            placeholder="e.g. Clark"
+            placeholder="e.g. Smith"
             placeholderTextColor={COLORS.textSecondary}
             autoCapitalize="words"
             autoCorrect={false}

@@ -6,11 +6,12 @@
 //   points  — every 5 min: announce any point submissions not yet announced,
 //             batched into a single notification however many there are
 //   events  — daily:       upcoming events that start tomorrow
-//   sunday  — Sundays:     9:30 AM Chicago, the same instant for everyone
+//   sunday  — every half hour: reminds a family 30 minutes before their
+//             own weekly call, in their own zone. Most families have none.
 //   photo_submit — Mondays 5pm, in each person's own time zone
 //   photo_vote   — Tuesdays 5pm, in each person's own time zone
 //   weekly_question — Wednesdays 5pm, in each person's own time zone
-//   photo_award  — Wednesdays: 100 points to the most-hearted photo
+//   photo_award  — Wednesdays: the family's prize to the most-hearted photo
 //   requests     — every 10 min: announce new point requests, approve stale ones
 //   ranks        — every 5 min:  announce anyone who climbed past someone
 //                  on the leaderboard, whatever moved the points
@@ -20,7 +21,8 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
-import { HOUSEHOLD, weeklyAsk } from '../_shared/weeklyAsk.ts';
+import { householdOf, weeklyAsk } from '../_shared/weeklyAsk.ts';
+import { callOf, nextCall } from '../_shared/familyCall.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const CHICAGO = 'America/Chicago';
@@ -43,6 +45,9 @@ type Recipient = {
   username: string;
   firstName: string | null;
   familyId: string | null;
+  // Shown as the band at the top of the email, so each family's mail is
+  // headed with their own name rather than ours.
+  familyName: string | null;
   timezone: string | null;
   notify: Record<string, boolean> | null;
 };
@@ -115,7 +120,7 @@ async function pushEach(all: Recipient[], build: (r: Recipient) => Message) {
 }
 
 // Every subject is prefixed so the family can spot and filter these.
-const SUBJECT_PREFIX = 'Clark Cup: ';
+const SUBJECT_PREFIX = 'Family Cup: ';
 // The app's own green, from the logo and the splash screen.
 const GREEN      = '#3a6b4a';
 const GREEN_DEEP = '#1B4332';
@@ -132,7 +137,7 @@ const OPEN_CONTEST = (label: string) => ({ label, url: OPEN('photo-contest') });
 
 // Plain, readable, and the same words as the push. Inlined styles because
 // mail clients strip stylesheets.
-function emailHtml(m: Message, action?: EmailAction) {
+function emailHtml(m: Message, action?: EmailAction, familyName?: string | null) {
   const esc = (t: string) =>
     t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -149,7 +154,7 @@ function emailHtml(m: Message, action?: EmailAction) {
   // mail client then printed literally under the message.
   return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:#f4efe7;padding:32px 16px">
   <div style="max-width:480px;margin:0 auto;background:#fffdf9;border-radius:18px;border-top:5px solid ${GREEN_DEEP};padding:28px 26px">
-    <div style="font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:${GREEN}">Clark Cup</div>
+    <div style="font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:${GREEN}">${esc(familyName || 'Family Cup')}</div>
     <h1 style="margin:10px 0 8px;font-size:22px;line-height:1.3;color:#1c1a16">${esc(m.title)}</h1>
     <p style="margin:0;font-size:16px;line-height:1.55;color:#4a4540">${esc(m.body)}</p>
     ${button}
@@ -194,10 +199,10 @@ async function emailEach(
     for (const r of recipients) {
       const m = build(r);
       await client.send({
-        from: `Clark Cup <${user}>`,
+        from: `Family Cup <${user}>`,
         to: r.email as string,
         subject: SUBJECT_PREFIX + m.title,
-        html: emailHtml(m, action),
+        html: emailHtml(m, action, r.familyName),
       });
       emailed += 1;
     }
@@ -276,13 +281,14 @@ Deno.serve(async (req) => {
     if (!to) return Response.json({ error: 'email_test needs a "to" address' }, { status: 400 });
     const only: Recipient = {
       id: 'test', token: null, email: to as string,
-      username: 'Hufflepuff', firstName: null, familyId: null, timezone: null, notify: null,
+      username: 'Hufflepuff', firstName: null,
+      familyId: null, familyName: null, timezone: null, notify: null,
     };
     const r = await emailEach(
       [only],
       () => ({
         title: '🦉 Owl post',
-        body: 'If this landed in your inbox, the Clark Cup emails are working. The button below should open the app.',
+        body: 'If this landed in your inbox, the Family Cup emails are working. The button below should open the app.',
       }),
       OPEN_CONTEST('Open the photo contest'),
     );
@@ -299,6 +305,12 @@ Deno.serve(async (req) => {
     .or('push_token.not.is.null,email.not.is.null');
   if (peopleErr) return Response.json({ error: peopleErr.message }, { status: 500 });
 
+  // One lookup for every family's name: the emails are headed with it.
+  const { data: famRows } = await supabase.from('families').select('id, name');
+  const familyNames = new Map<string, string>(
+    (famRows ?? []).map((f: any) => [f.id as string, f.name as string]),
+  );
+
   const everyone: Recipient[] = (people ?? []).map((p) => ({
     id: (p as any).id as string,
     token: (p as any).push_token ?? null,
@@ -306,14 +318,15 @@ Deno.serve(async (req) => {
     username: p.username as string,
     firstName: (p as any).first_name ?? null,
     familyId: (p as any).family_id ?? null,
+    familyName: familyNames.get((p as any).family_id) ?? null,
     timezone: (p as any).timezone ?? null,
     notify: (p as any).notify ?? null,
   }));
 
   // Opt-out, not opt-in: a missing preference means they want it.
   const wants = (key: string) => everyone.filter((r) => r.notify?.[key] !== false);
-  // Sunday and the photo deadlines say nothing family-specific, so they go
-  // to everyone who wants them. Points and events are scoped per family below.
+  // Everyone who wants the call reminder, of any family. The sunday job
+  // narrows this to the families that actually hold a call.
   const recipients = wants('sunday');
 
   if (job === 'points') {
@@ -558,21 +571,61 @@ Deno.serve(async (req) => {
   }
 
   if (job === 'sunday') {
-    // Cron fires at both 14:30 and 15:30 UTC so one of them is always 9:30
-    // in Chicago whichever side of daylight saving we are on. This check
-    // discards the one that isn't.
-    if (now.weekday !== 'Sun' || now.hour !== 9 || now.minute >= 45) {
-      return Response.json({ skipped: `not 9:30 Sunday in Chicago (${now.weekday} ${now.hour}:${now.minute})` });
+    // Whoever holds a weekly call, whenever they hold it. The Clarks are
+    // Sundays at 10am Chicago, which this used to hardcode; every other
+    // family has call_day null and is skipped.
+    const { data: calling, error: callErr } = await supabase
+      .from('families')
+      .select('id, call_day, call_time, call_tz')
+      .not('call_day', 'is', null);
+    if (callErr) return Response.json({ error: callErr.message }, { status: 500 });
+
+    // Cron wakes this every half hour, so fire for a call that is between
+    // 15 and 45 minutes away: a half-hour window hit exactly once whatever
+    // time of day the call is set to.
+    const LEAD_MIN = 30, HALF = 15;
+    const due = (calling ?? []).flatMap((f: any) => {
+      const call = callOf(f);
+      if (!call) return [];
+      const mins = (nextCall(call).getTime() - Date.now()) / 60_000;
+      return mins >= LEAD_MIN - HALF && mins < LEAD_MIN + HALF
+        ? [{ familyId: f.id as string, call }]
+        : [];
+    });
+    if (due.length === 0) {
+      return Response.json({ skipped: 'no family call is half an hour away' });
     }
-    const result = await pushEach(recipients, (r) => ({
-      title: `🔮 Gather round, ${r.username}!`,
-      body:  'The family call starts in 30 minutes. No Floo powder required.',
-    }));
-    await logActivity(
-      supabase, recipients.map((r) => r.familyId), 'sunday', now.date,
-      '🔮 Gather round!', 'The family call starts in 30 minutes. No Floo powder required.',
-    );
-    return Response.json({ job, ...result });
+
+    // One reminder per call. The window should only come round once, but
+    // a retried invocation must not buzz everyone twice.
+    const sent: Record<string, number> = {};
+    for (const { familyId, call } of due) {
+      const localDay = new Intl.DateTimeFormat('en-CA', {
+        timeZone: call.tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(new Date());
+
+      const { data: already } = await supabase
+        .from('activity_events')
+        .select('id')
+        .eq('family_id', familyId).eq('kind', 'sunday').eq('dedupe_key', localDay)
+        .maybeSingle();
+      if (already) continue;
+
+      const theirs = recipients.filter((r) => r.familyId === familyId);
+      if (theirs.length === 0) continue;
+
+      const result = await pushEach(theirs, (r) => ({
+        title: `🔮 Gather round, ${r.username}!`,
+        body:  'The family call starts in 30 minutes. No Floo powder required.',
+      }));
+      await logActivity(
+        supabase, [familyId], 'sunday', localDay,
+        '🔮 Gather round!', 'The family call starts in 30 minutes. No Floo powder required.',
+      );
+      sent[familyId] = (result as any).sent ?? theirs.length;
+    }
+
+    return Response.json({ job, families: Object.keys(sent).length, sent });
   }
 
   // Point requests: tell the family about new ones, and approve anything
@@ -692,9 +745,9 @@ Deno.serve(async (req) => {
     return Response.json({ job, announced, approved, declined });
   }
 
-  // Settle the photo contest: 100 points to whoever had the most hearts
-  // for the week whose voting closed yesterday. Ties all win. Runs
-  // Wednesdays; photo_awards stops a week ever paying out twice.
+  // Settle the photo contest: the family's own contest_points to whoever
+  // had the most hearts for the week whose voting closed yesterday. Ties
+  // all win. Runs Wednesdays; photo_awards stops a week paying out twice.
   if (job === 'photo_award') {
     const week = addDays(now.date, -2); // Wednesday back to Monday
     const [{ data: entries }, { data: votes }, { data: done }] = await Promise.all([
@@ -703,6 +756,11 @@ Deno.serve(async (req) => {
       supabase.from('photo_votes').select('entry_id').eq('week_start', week),
       supabase.from('photo_awards').select('family_id').eq('week_start', week),
     ]);
+    // What each family pays for winning. Was a literal 100 here.
+    const { data: prizes } = await supabase.from('families').select('id, contest_points');
+    const prizeOf = new Map<string, number>(
+      (prizes ?? []).map((f: any) => [f.id as string, Number(f.contest_points) || 100]),
+    );
     if (!entries || entries.length === 0) return Response.json({ skipped: `no entries for ${week}` });
 
     const settled = new Set((done ?? []).map((d: any) => d.family_id));
@@ -719,7 +777,7 @@ Deno.serve(async (req) => {
 
     const rows: any[] = [];
     const marks: any[] = [];
-    const announce: { familyId: string; names: string[]; hearts: number }[] = [];
+    const announce: { familyId: string; names: string[]; hearts: number; points: number }[] = [];
     for (const [familyId, familyEntries] of byFamily) {
       const top = Math.max(...familyEntries.map((e) => hearts.get(e.id) ?? 0));
       if (top === 0) continue; // nobody voted; nothing to award
@@ -730,7 +788,7 @@ Deno.serve(async (req) => {
           family_id: familyId,
           category: 'weekly_photo',
           custom_name: 'Photo contest winner',
-          points: 100,
+          points: prizeOf.get(familyId) ?? 100,
           // Announced by name below, so keep it out of the points digest
           // rather than telling everyone twice.
           notified_at: new Date().toISOString(),
@@ -741,6 +799,7 @@ Deno.serve(async (req) => {
         familyId,
         names: winners.map((e: any) => e.profiles?.username).filter(Boolean),
         hearts: top,
+        points: prizeOf.get(familyId) ?? 100,
       });
     }
     if (rows.length === 0) return Response.json({ skipped: `nothing to settle for ${week}` });
@@ -759,8 +818,8 @@ Deno.serve(async (req) => {
       if (audience.length === 0 || a.names.length === 0) continue;
       const who = joinNames(a.names);
       const body = a.names.length > 1
-        ? `${who} cannot be separated — ${a.hearts} ${a.hearts === 1 ? 'heart' : 'hearts'} each, and 100 points apiece.`
-        : `${who} takes the week with ${a.hearts} ${a.hearts === 1 ? 'heart' : 'hearts'}. 100 points, richly deserved.`;
+        ? `${who} cannot be separated — ${a.hearts} ${a.hearts === 1 ? 'heart' : 'hearts'} each, and ${a.points} points apiece.`
+        : `${who} takes the week with ${a.hearts} ${a.hearts === 1 ? 'heart' : 'hearts'}. ${a.points} points, richly deserved.`;
       const r = await notifyEach(
         audience,
         () => ({ title: '🏆 And the winner is...', body }),
@@ -852,12 +911,21 @@ Deno.serve(async (req) => {
     // the Knowledge tab does it, so both land on the same question.
     const askable = new Map<string, string[]>();
     for (const familyId of new Set(due.map((x) => x.r.familyId as string))) {
-      const { data: known, error } = await supabase
-        .from('memories').select('people')
-        .eq('kind', 'knowledge').eq('family_id', familyId);
+      const [{ data: known, error }, { data: fam }, { data: members }] = await Promise.all([
+        supabase.from('memories').select('people')
+          .eq('kind', 'knowledge').eq('family_id', familyId),
+        supabase.from('families').select('household').eq('id', familyId).maybeSingle(),
+        supabase.from('profiles').select('username, first_name')
+          .eq('family_id', familyId).order('created_at'),
+      ]);
       if (error) return Response.json({ error: error.message }, { status: 500 });
       const names = new Set((known ?? []).flatMap((m: any) => m.people ?? []));
-      askable.set(familyId, HOUSEHOLD.filter((n) => names.has(n)));
+      // The family's own list where they have one, their members otherwise.
+      const household = householdOf(
+        (fam as any)?.household,
+        ((members ?? []) as any[]).map((m) => (m.first_name ?? '').trim() || m.username),
+      );
+      askable.set(familyId, household.filter((n) => names.has(n)));
     }
 
     const questions = new Map<string, string>();

@@ -67,12 +67,13 @@ SELECT cron.schedule('familycup-events', '0 14 * * *', $$
   );
 $$);
 
--- Sunday call: fires at BOTH 14:30 and 15:30 UTC every Sunday. Exactly one
--- of those is 9:30 AM in Chicago depending on daylight saving; the function
--- checks the Chicago clock and ignores the other. That is what makes the
--- reminder land at the same wall-clock time all year, for everyone, no
--- matter what time zone their phone is in.
-SELECT cron.schedule('familycup-sunday', '30 14,15 * * 0', $$
+-- Family call: wakes every half hour, and the function reminds any family
+-- whose own call (families.call_day / call_time / call_tz) is between 15
+-- and 45 minutes away. A half-hour window and a half-hour schedule means
+-- each call is caught exactly once, whatever day, hour or zone a family
+-- sets -- and whichever side of daylight saving they are on. Most
+-- families hold no call at all, and the run skips them.
+SELECT cron.schedule('familycup-sunday', '0,30 * * * *', $$
   SELECT net.http_post(
     url     := 'https://<PROJECT_REF>.functions.supabase.co/send-push',
     headers := jsonb_build_object(

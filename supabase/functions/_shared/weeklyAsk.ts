@@ -19,8 +19,21 @@ export type WeeklyAsk = {
   who: string | null;
 };
 
-// The people a question may be about, in the order they come round.
-export const HOUSEHOLD = ['Dad', 'Mom', 'Kelly', 'Kris', 'Kari', 'Kyle'];
+// Who a question may be about, in the order they come round.
+//
+// Taken from families.household when a family has set one, which exists
+// because a family's own list is not always the same as its accounts:
+// the Clarks ask about Dad, who has no login. Otherwise it falls back to
+// whoever is in the family.
+export function householdOf(
+  saved: unknown,
+  memberNames: string[],
+): string[] {
+  const named = Array.isArray(saved)
+    ? saved.map((n) => String(n).trim()).filter(Boolean)
+    : [];
+  return named.length > 0 ? named : memberNames.filter(Boolean);
+}
 
 type Question =
   | { about: 'person'; text: (name: string) => string }
