@@ -63,8 +63,44 @@ type Shot = {
   photo_url: string;
   caption: string | null;
   kind: 'image' | 'video';
+  week_start: string;
   profiles?: { username: string } | null;
 };
+
+// "March 2026" for the week a photo was entered.
+function shotWhen(week: string): string {
+  const m = week.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  return new Date(+m[1], +m[2] - 1, +m[3])
+    .toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+// How old a contest photo has to be before it counts as a flashback.
+const FLASHBACK_DAYS = 14;
+const FLASHBACK_SHOWN = 6;
+
+// A handful of older photos, the same handful for everyone in the family
+// today and a different handful tomorrow. Seeded on the date rather than
+// shuffled, so it holds still while someone is looking at it.
+function flashback(all: Shot[], today: string): Shot[] {
+  // FNV-1a with a final mix. A plainer h * 31 hash left the order barely
+  // scrambled -- ids share a long prefix, so the early characters swamped
+  // the rest and the same six photos came up three days out of five.
+  const score = (id: string) => {
+    let h = 2166136261;
+    for (const ch of `${today}:${id}`) {
+      h ^= ch.charCodeAt(0);
+      h = Math.imul(h, 16777619);
+    }
+    h ^= h >>> 15;
+    h = Math.imul(h, 2246822507);
+    h ^= h >>> 13;
+    return h >>> 0;
+  };
+  return [...all]
+    .sort((a, b) => score(a.id) - score(b.id))
+    .slice(0, FLASHBACK_SHOWN);
+}
 
 type Turn =
   | { role: 'you'; text: string }
@@ -115,7 +151,8 @@ export default function Memories() {
   const [asking,   setAsking]   = useState(false);
   const [turns,    setTurns]    = useState<Turn[]>([]);
   const [featured, setFeatured] = useState<Memory | null>(null);
-  const [lastYear, setLastYear] = useState<Shot[]>([]);
+  // A few older contest photos, re-picked each day.
+  const [shots, setShots] = useState<Shot[]>([]);
   const [people,   setPeople]   = useState<{ name: string; n: number }[]>([]);
   const [events,   setEvents]   = useState<Ev[]>([]);
   // Who this week's question may be about. Null until it has loaded, so
@@ -131,19 +168,24 @@ export default function Memories() {
 
   const fetchData = useCallback(async () => {
     const thisWeek = mondayOf(new Date());
-    // 364 days keeps it on a Monday, so it lines up with how contest
-    // weeks are named.
+    // Anything entered more than a fortnight ago, so nothing still fresh
+    // in everyone's mind turns up. The cutoff is the plain date, not its
+    // Monday: rounding back to the Monday would quietly hold a photo
+    // back for an extra week.
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const back = new Date();
-    back.setDate(back.getDate() - 364);
-    const lastYearWeek = mondayOf(back);
+    back.setDate(back.getDate() - FLASHBACK_DAYS);
+    const oldEnough = iso(back);
+    const todayISO = iso(new Date());
 
-    const [{ data: mems }, { data: shots }, { data: fam }, { data: members }] = await Promise.all([
+    const [{ data: mems }, { data: shotRows }, { data: fam }, { data: members }] = await Promise.all([
       supabase.from('memories')
         .select('id, body, happened_on, happened_text, people, source, created_by, created_at, profiles:created_by(username)')
         .order('created_at', { ascending: false }),
       supabase.from('photo_entries')
-        .select('id, photo_url, caption, kind, profiles(username)')
-        .eq('week_start', lastYearWeek),
+        .select('id, photo_url, caption, kind, week_start, profiles(username)')
+        .lt('week_start', oldEnough),
       // Who this family asks about. Set for the Clarks, because Dad is in
       // the rotation and has no account; null for everyone else, who get
       // their own members instead.
@@ -188,7 +230,7 @@ export default function Memories() {
     // rather than about Grammy's neighbour.
     setAskable(household.filter((n) => tally.has(n)));
 
-    setLastYear((shots ?? []) as any);
+    setShots(flashback((shotRows ?? []) as any as Shot[], todayISO));
     setLoading(false);
 
     // The whole calendar, with how many photos each event has.
@@ -405,13 +447,6 @@ export default function Memories() {
 
           <HintCard hintKey="knowledge" inset={false} />
 
-          {turns.length === 0 && (
-            <Text style={styles.hint}>
-              Ask about the family, or just say what happened — “Kris got a dog in June 2019” —
-              and it gets kept.
-            </Text>
-          )}
-
           {turns.map((t, i) => (
             <View
               key={i}
@@ -460,17 +495,16 @@ export default function Memories() {
             </TouchableOpacity>
           )}
 
-          {/* ── This week last year ──────────────────────────── */}
+          {/* ── Flashback ────────────────────────────────────── */}
           <View style={styles.box}>
-            <Text style={styles.boxLabel}>This week last year, in photos</Text>
-            {lastYear.length === 0 ? (
+            <Text style={styles.boxLabel}>Flashback</Text>
+            {shots.length === 0 ? (
               <Text style={styles.emptyNote}>
-                Nothing yet — the photo contest only started this September, so there is no
-                last year to look back on. This fills in from next autumn.
+                Nothing yet — contest photos turn up here once they are a couple of weeks old.
               </Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shotRow}>
-                {lastYear.map((sh) => (
+                {shots.map((sh) => (
                   <View key={sh.id} style={styles.shot}>
                     {sh.kind === 'video' ? (
                       <View style={[styles.shotImg, styles.shotVideo]}><Text style={styles.shotPlay}>▶︎</Text></View>
@@ -478,6 +512,7 @@ export default function Memories() {
                       <Image source={{ uri: sh.photo_url }} style={styles.shotImg} resizeMode="cover" />
                     )}
                     <Text style={styles.shotWho} numberOfLines={1}>{sh.profiles?.username ?? 'Someone'}</Text>
+                    <Text style={styles.shotWhen}>{shotWhen(sh.week_start)}</Text>
                     {!!sh.caption && <Text style={styles.shotCap} numberOfLines={2}>{sh.caption}</Text>}
                   </View>
                 ))}
@@ -564,7 +599,6 @@ const styles = StyleSheet.create({
 
   body:        { paddingHorizontal: 20, paddingBottom: 20, gap: 10 },
 
-  hint:        { fontSize: 13, color: C.inkMid, lineHeight: 19, marginBottom: 4 },
 
   turn:        { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 16, maxWidth: '88%' },
   turnYou:     { alignSelf: 'flex-end', backgroundColor: C.ink },
@@ -615,6 +649,7 @@ const styles = StyleSheet.create({
   shotVideo:    { backgroundColor: '#1c1a16', alignItems: 'center', justifyContent: 'center' },
   shotPlay:     { fontSize: 30, color: '#fff' },
   shotWho:      { fontSize: 13, fontWeight: '700', color: C.ink, marginTop: 6 },
+  shotWhen:     { fontSize: 11, color: C.inkDim, marginTop: 1 },
   shotCap:      { fontSize: 12, color: C.inkMid, marginTop: 2, lineHeight: 16 },
 
   composer:    { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 14, backgroundColor: C.bg },
