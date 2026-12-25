@@ -25,10 +25,10 @@ const CHICAGO = 'America/Chicago';
 
 // Falls back to a readable phrase when a submission has no custom_name.
 const CATEGORY_PHRASE: Record<string, string> = {
-  sunday_call:   'the Sunday call',
+  sunday_call:   'Sunday Call',
   weekly_photo:  'the photo contest',
-  board_game:    'game night',
-  recipe:        'sharing a recipe',
+  board_game:    'Game Night',
+  recipe:        'Recipe Share',
   miscellaneous: 'services to the family',
 };
 
@@ -338,7 +338,7 @@ Deno.serve(async (req) => {
         byReason.set(key, g);
       }
       // The family named themselves after the houses, so the house-points
-      // cadence lands: "Fifty points to Hufflepuff, for the Sunday call."
+      // cadence lands: "Fifty points to Hufflepuff, for Sunday Call."
       return [...byReason.values()].map((g) =>
         g.names.length === 1
           ? `${g.points} points to ${g.names[0]}, for ${g.what}`

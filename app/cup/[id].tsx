@@ -13,17 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { supabase, Profile, PointSubmission } from '@/lib/supabase';
+import { pointLabel } from '@/lib/points';
 import { COLORS } from '@/constants/Colors';
-
-const CATEGORY_LABELS: Record<string, string> = {
-  sunday_call: 'Sunday Call',
-  weekly_photo: 'Weekly Photo',
-  miscellaneous: 'Miscellaneous',
-};
 
 const CATEGORY_ICONS: Record<string, string> = {
   sunday_call: '📞',
   weekly_photo: '📸',
+  board_game: '🎲',
+  recipe: '🍳',
   miscellaneous: '⭐',
 };
 
@@ -71,9 +68,8 @@ export default function UserHistoryScreen() {
     name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
 
   const renderItem = ({ item }: { item: PointSubmission }) => {
-    const isCustom = item.category === 'miscellaneous' && item.custom_name;
-    const label = isCustom ? item.custom_name! : CATEGORY_LABELS[item.category];
-    const icon = CATEGORY_ICONS[item.category];
+    const label = pointLabel(item);
+    const icon = CATEGORY_ICONS[item.category] ?? '⭐';
 
     return (
       <View style={styles.row}>

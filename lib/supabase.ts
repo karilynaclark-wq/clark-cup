@@ -39,7 +39,8 @@ export type Profile = {
 export type PointSubmission = {
   id: string;
   user_id: string;
-  category: 'sunday_call' | 'weekly_photo' | 'miscellaneous';
+  category: 'sunday_call' | 'weekly_photo' | 'board_game' | 'recipe' | 'miscellaneous'
+    | 'event_added' | 'event_photo' | 'memory_added' | 'knowledge_added';
   custom_name: string | null;
   points: number;
   photo_url: string | null;

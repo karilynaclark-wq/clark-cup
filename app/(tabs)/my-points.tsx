@@ -19,6 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase, PointSubmission, Profile } from '@/lib/supabase';
+import { pointLabel } from '@/lib/points';
 import { useAuth } from '@/context/AuthContext';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
@@ -48,14 +49,6 @@ const FALLBACK_COLORS = ['#d45f2e','#3a6b4a','#7a6abf','#c4860a','#2a7fa5','#b45
 function personColor(name: string) {
   return PERSON_COLORS[name] ?? FALLBACK_COLORS[Math.abs(name.charCodeAt(0)) % FALLBACK_COLORS.length];
 }
-
-const CATEGORY_LABELS: Record<string, string> = {
-  sunday_call:   'Sunday Call',
-  weekly_photo:  'Photo Contest',
-  board_game:    'Board Game Night',
-  recipe:        'Recipe Share',
-  miscellaneous: 'Miscellaneous',
-};
 
 type ActivityItem = PointSubmission & { profiles?: { username: string; avatar_url: string | null } };
 
@@ -265,8 +258,8 @@ export default function PointsScreen() {
   };
 
   // ── Quick Add ─────────────────────────────────
-  // One flow for every card. Cards the family made themselves have no
-  // category of their own, so they file as miscellaneous under their name.
+  // One flow for every card. The points keep the card's name as it was
+  // that day, so everywhere they show up says what the card said.
   const openCard = activeAdd === null ? null : quickAdds[activeAdd];
   const openQuickAdd = (i: number) => { setActiveAdd(i); setPickedUsers(new Set()); };
   const closeQuickAdd = () => { setActiveAdd(null); setPickedUsers(new Set()); };
@@ -280,7 +273,7 @@ export default function PointsScreen() {
       user_id: uid,
       family_id: myProfile?.family_id,
       category: card.category,
-      custom_name: card.category === 'miscellaneous' ? card.label : null,
+      custom_name: card.label,
       points: card.points,
     }));
     const { error } = await supabase.from('point_submissions').insert(rows);
@@ -368,8 +361,7 @@ export default function PointsScreen() {
     }
     const { item, isLast } = row;
     const name  = item.profiles?.username ?? 'Someone';
-    const label = item.category === 'miscellaneous' && item.custom_name
-      ? item.custom_name : CATEGORY_LABELS[item.category];
+    const label = pointLabel(item);
     return (
       <View style={[styles.actRow, !isLast && styles.actBorder]}>
         <View style={[styles.actDot, { backgroundColor: personColor(name) }]} />

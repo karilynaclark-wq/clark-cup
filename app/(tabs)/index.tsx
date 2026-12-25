@@ -21,6 +21,7 @@ import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 import NaturalImage from '@/components/NaturalImage';
 import { supabase, PointSubmission } from '@/lib/supabase';
+import { pointLabel } from '@/lib/points';
 
 // ── Design tokens (matches clark-cup-v3.html) ──────────────────
 const C = {
@@ -224,12 +225,6 @@ function familyCallLocal(): string {
     .replace(':00', '');
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  sunday_call:  'Sunday Call',
-  weekly_photo: 'Photo Contest',
-  miscellaneous:'Miscellaneous',
-};
-
 export default function HomeScreen() {
   const router = useRouter();
   // The Coming Up tab sends people here to add an event, so that the
@@ -333,9 +328,7 @@ export default function HomeScreen() {
         id: `pt-${a.id}`,
         at: a.submitted_at,
         who: a.profiles?.username ?? 'Someone',
-        what: a.category === 'miscellaneous' && a.custom_name
-          ? a.custom_name
-          : CATEGORY_LABELS[a.category] ?? 'Points',
+        what: pointLabel(a),
         points: a.points,
       });
     }
