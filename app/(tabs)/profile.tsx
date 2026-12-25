@@ -12,11 +12,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Switch,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -36,6 +38,7 @@ const C = {
 };
 
 const TERMS_URL   = 'https://app.notion.com/p/Family-Cup-Terms-of-Use-3e82a5e6a84980a687d1dd602a4104e1';
+const FEEDBACK_TO = 'karilynaclark@gmail.com';
 const SUPPORT_URL = 'https://www.notion.so/Family-Cup-Support-3582a5e6a849801cb7c0ccd5a4780b6e';
 
 export default function ProfileScreen() {
@@ -232,6 +235,25 @@ export default function ProfileScreen() {
         },
       ],
     );
+  };
+
+  // Opens whatever mail app they use, with the family and app version
+  // filled in so a report says which build it came from. Mail is not
+  // guaranteed to be set up, so say something rather than doing nothing.
+  const sendFeedback = async () => {
+    const subject = 'Family Cup feedback';
+    const body = `\n\n---\nFamily: ${familyName ?? 'unknown'}\nApp version: ${Constants.expoConfig?.version ?? 'unknown'}`;
+    const url = `mailto:${FEEDBACK_TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    try {
+      const ok = await Linking.canOpenURL(url);
+      if (!ok) throw new Error('no mail app');
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert(
+        'No mail app set up',
+        `Write to ${FEEDBACK_TO} from wherever you read your email.`,
+      );
+    }
   };
 
   const handleSignOut = () => {
@@ -520,6 +542,19 @@ export default function ProfileScreen() {
               </View>
             ))}
           </View>
+
+          {/* ── FEEDBACK ─────────────────────────────────── */}
+          <TouchableOpacity
+            style={styles.guideRow}
+            onPress={sendFeedback}
+            activeOpacity={0.7}>
+            <Text style={styles.guideEmoji}>✉️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.guideLabel}>Send us feedback</Text>
+              <Text style={styles.guideDetail}>Something broken, missing, or just an idea</Text>
+            </View>
+            <Text style={styles.guideChevron}>›</Text>
+          </TouchableOpacity>
 
           {/* ── HOW IT WORKS ─────────────────────────────── */}
           {/* Everything the first-visit hint cards say, kept somewhere
