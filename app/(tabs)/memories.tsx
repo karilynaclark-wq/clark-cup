@@ -22,6 +22,7 @@ import { Image } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { householdOf, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
+import HintCard from '@/components/HintCard';
 
 const C = {
   bg:       '#f5f0e8',
@@ -401,6 +402,8 @@ export default function Memories() {
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refresh} onRefresh={onRefresh} tintColor={C.inkMid} />}>
+
+          <HintCard hintKey="knowledge" inset={false} />
 
           {turns.length === 0 && (
             <Text style={styles.hint}>

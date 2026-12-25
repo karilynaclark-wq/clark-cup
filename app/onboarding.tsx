@@ -25,46 +25,58 @@ const C = {
   green:  '#3a6b4a',
 };
 
+// Five screens, in the order somebody actually needs them: what this is,
+// what earns points, how a point is approved (the bit nobody guesses),
+// the photo contest, and the family record.
+//
+// Nothing here names a thing a family hasn't chosen for themselves. The
+// old copy promised Sunday calls, which are now opt-in, and a
+// "leaderboard" tab that no longer exists.
+const LIGHT = {
+  bg: C.bg,
+  textColor: C.ink,
+  subColor: C.inkMid,
+  dotActive: C.ink,
+  dotInactive: C.inkDim,
+};
+const DARK = (bg: string) => ({
+  bg,
+  textColor: '#fff',
+  subColor: 'rgba(255,255,255,0.65)',
+  dotActive: '#fff',
+  dotInactive: 'rgba(255,255,255,0.25)',
+});
+
 const SLIDES = [
   {
     emoji: '🏆',
     title: 'Family Cup',
-    subtitle: 'Unite your family around the world into one epic competition.',
-    bg: C.ink,
-    textColor: '#fff',
-    subColor: 'rgba(255,255,255,0.6)',
-    dotActive: '#fff',
-    dotInactive: 'rgba(255,255,255,0.25)',
+    subtitle: 'One running competition for a family spread out across the world.',
+    ...DARK(C.ink),
   },
   {
     emoji: '⭐',
-    title: 'Earn Points Together',
-    subtitle: 'Score points for weekly activities — Sunday calls, photo contests, board games, recipes, and more.',
-    bg: C.bg,
-    textColor: C.ink,
-    subColor: C.inkMid,
-    dotActive: C.ink,
-    dotInactive: C.inkDim,
+    title: 'Points for showing up',
+    subtitle: 'Your family decides what counts — a phone call, a game night, a visit home — and what each one is worth.',
+    ...LIGHT,
   },
   {
-    emoji: '📊',
-    title: 'Track the Standings',
-    subtitle: 'Watch the leaderboard shift week by week. Every point counts — glory goes to the victor.',
-    bg: C.bg,
-    textColor: C.ink,
-    subColor: C.inkMid,
-    dotActive: C.ink,
-    dotInactive: C.inkDim,
+    emoji: '🗳',
+    title: 'Your family votes it through',
+    subtitle: 'Nobody awards themselves anything. You log what you did, everyone else is asked, and it settles 48 hours later.',
+    ...LIGHT,
   },
   {
     emoji: '📸',
-    title: 'Share Moments',
-    subtitle: 'Upload photos, vote on winners, and keep the whole family connected no matter the distance.',
-    bg: C.green,
-    textColor: '#fff',
-    subColor: 'rgba(255,255,255,0.65)',
-    dotActive: '#fff',
-    dotInactive: 'rgba(255,255,255,0.25)',
+    title: 'A photo contest every week',
+    subtitle: 'Everyone submits one, everyone votes, and the winner takes the week.',
+    ...DARK(C.green),
+  },
+  {
+    emoji: '📅',
+    title: 'A record worth keeping',
+    subtitle: 'Birthdays, trips and the stories behind them — written down once, and searchable by anyone in the family.',
+    ...LIGHT,
   },
 ];
 

@@ -20,6 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { pointLabel } from '@/lib/points';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
+import HintCard from '@/components/HintCard';
 import NaturalImage from '@/components/NaturalImage';
 import { supabase, PointSubmission } from '@/lib/supabase';
 import { isTender } from '@/supabase/functions/_shared/tender';
@@ -633,6 +634,8 @@ export default function HomeScreen() {
             <ProfileButton />
           </View>
         </View>
+
+        <HintCard hintKey="home" />
 
         {/* ── COMING UP ──────────────────────────────────── */}
         <View style={styles.section}>
