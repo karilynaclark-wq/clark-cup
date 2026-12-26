@@ -99,7 +99,9 @@ function flashback(all: Shot[], today: string): Shot[] {
 
 type Turn =
   | { role: 'you'; text: string }
-  | { role: 'app'; text: string; saved?: boolean };
+  // A turn that kept something carries the memory it made, so a photo
+  // can go on it right there rather than hunting for it later.
+  | { role: 'app'; text: string; saved?: boolean; memoryId?: string; familyId?: string };
 
 // The Monday this week began on, which is how both the photo contest
 // and the weekly picks name a week.
@@ -261,9 +263,13 @@ export default function Memories() {
   const onRefresh = async () => { setRefresh(true); await fetchData(); setRefresh(false); };
 
   // ── The one box ─────────────────────────────────────────────────
-  const send = () => sendText(draft, answering);
+  const send = (intent?: 'memory' | 'question') => sendText(draft, answering, intent);
 
-  const sendText = async (raw: string, answerTo: string | null = null) => {
+  const sendText = async (
+    raw: string,
+    answerTo: string | null = null,
+    intent?: 'memory' | 'question',
+  ) => {
     const text = raw.trim();
     if (!text || asking) return;
 
@@ -275,13 +281,20 @@ export default function Memories() {
 
     try {
       const { data, error } = await supabase.functions.invoke('memories', {
-        body: { text, ...(answerTo ? { ask: answerTo } : {}) },
+        body: { text, ...(answerTo ? { ask: answerTo } : {}), ...(intent ? { intent } : {}) },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
 
       const saved = (data as any).intent === 'memory';
-      setTurns((t) => [...t, { role: 'app', text: (data as any).reply, saved }]);
+      const made = (data as any).saved;
+      setTurns((t) => [...t, {
+        role: 'app',
+        text: (data as any).reply,
+        saved,
+        memoryId: saved ? made?.id : undefined,
+        familyId: saved ? made?.family_id : undefined,
+      }]);
       if (saved) await fetchData();
     } catch (err: any) {
       // Leave the question up so they can answer it again.
@@ -370,12 +383,32 @@ export default function Memories() {
           />
           <TouchableOpacity
             style={[styles.sendBtn, (!draft.trim() || asking) && styles.sendOff]}
-            onPress={send}
+            onPress={() => send()}
             disabled={!draft.trim() || asking}
             accessibilityLabel="Send">
             <Text style={styles.sendText}>↑</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Once there is something in the box, say which you meant. The
+            arrow still works and still lets Claude decide. Answering a
+            question is always a memory, so it is not asked then. */}
+        {!!draft.trim() && !asking && !answering && (
+          <View style={styles.intentRow}>
+            <TouchableOpacity
+              style={styles.intentBtn}
+              activeOpacity={0.8}
+              onPress={() => send('question')}>
+              <Text style={styles.intentText}>🔍  Search knowledge</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.intentBtn, styles.intentKeep]}
+              activeOpacity={0.8}
+              onPress={() => send('memory')}>
+              <Text style={[styles.intentText, styles.intentKeepText]}>＋  Add memory</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <ScrollView
           ref={scroller}
@@ -391,7 +424,16 @@ export default function Memories() {
               key={i}
               style={[styles.turn, t.role === 'you' ? styles.turnYou : styles.turnApp]}>
               <Text style={[styles.turnText, t.role === 'you' && styles.turnTextYou]}>{t.text}</Text>
-              {t.role === 'app' && t.saved && <Text style={styles.savedTag}>Added to memories</Text>}
+              {t.role === 'app' && t.saved && <Text style={styles.savedTag}>Added to memories · 50 points</Text>}
+              {t.role === 'app' && t.memoryId && t.familyId && profile && (
+                <MemoryPhotos
+                  memoryId={t.memoryId}
+                  familyId={t.familyId}
+                  profileId={profile.id}
+                  photos={[]}
+                  onChanged={fetchData}
+                />
+              )}
             </View>
           ))}
 
@@ -530,6 +572,11 @@ const styles = StyleSheet.create({
   pageLabel:   { fontSize: 13, fontWeight: '500', color: C.inkMid, marginBottom: 2 },
   pageTitle:   { fontSize: 52, fontWeight: '400', lineHeight: 48, letterSpacing: -1.5, color: C.ink, fontStyle: 'italic' },
 
+  intentRow:   { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingBottom: 12 },
+  intentBtn:   { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 14, backgroundColor: 'rgba(28,26,22,0.06)' },
+  intentKeep:  { backgroundColor: 'rgba(58,107,74,0.14)' },
+  intentText:  { fontSize: 13, fontWeight: '700', color: C.inkMid },
+  intentKeepText: { color: C.green },
   body:        { paddingHorizontal: 20, paddingBottom: 20, gap: 10 },
 
 
