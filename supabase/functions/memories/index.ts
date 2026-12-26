@@ -86,12 +86,17 @@ Deno.serve(async (req) => {
   // This week's question, when what was typed is an answer to it. An
   // answer on its own ("the lake house, 2009") says very little.
   let ask = '';
+  // 'memory' or 'question' when the person said which; '' when not.
+  let wants = '';
   try {
     const body = await req.json();
     text = String(body?.text ?? '').trim();
     action = String(body?.action ?? 'ask');
     person = body?.person ? String(body.person).trim().slice(0, 40) : '';
     ask = body?.ask ? String(body.ask).trim().slice(0, 300) : '';
+    // The Knowledge box now asks which they are doing rather than
+    // guessing. Anything else, including nothing, leaves it to Claude.
+    wants = body?.intent === 'memory' || body?.intent === 'question' ? body.intent : '';
   } catch {
     return Response.json({ error: 'Bad request' }, { status: 400 });
   }
@@ -250,12 +255,22 @@ Deno.serve(async (req) => {
             : '') +
           `What they typed:\n\n` +
           `${text}\n\n` +
-          `Decide whether that is a question about the past or a new memory to keep. ` +
-          `A new memory is usually a statement about something that happened; a question ` +
-          `usually asks. If it is a memory, rewrite it as one clear sentence in the third ` +
-          `person and work out the date from today's date where they said something like ` +
-          `"last June". If a memory we already hold says the same thing, treat it as a ` +
-          `question instead and say we already have it.`,
+          (wants === 'memory'
+            ? `They pressed Add memory, so this is something to keep, not a question -- ` +
+              `treat it as a memory even if it reads like one. Rewrite it as one clear ` +
+              `sentence in the third person and work out the date from today's date where ` +
+              `they said something like "last June". If a memory we already hold says the ` +
+              `same thing, say so in the reply, and keep it anyway.`
+            : wants === 'question'
+            ? `They pressed Search knowledge, so answer from the records rather than ` +
+              `keeping anything, even if what they typed reads like a statement. Say ` +
+              `plainly when the records do not cover it.`
+            : `Decide whether that is a question about the past or a new memory to keep. ` +
+              `A new memory is usually a statement about something that happened; a question ` +
+              `usually asks. If it is a memory, rewrite it as one clear sentence in the third ` +
+              `person and work out the date from today's date where they said something like ` +
+              `"last June". If a memory we already hold says the same thing, treat it as a ` +
+              `question instead and say we already have it.`),
       }],
     });
 
@@ -268,6 +283,12 @@ Deno.serve(async (req) => {
 
     const block = res.content.find((b: any) => b.type === 'text');
     parsed = JSON.parse((block as any).text);
+
+    // Claude is told which it is, but the person pressed a button and
+    // should get what they pressed. A forced memory with nothing to
+    // keep falls back to answering rather than saving an empty row.
+    if (wants === 'question') parsed.intent = 'question';
+    else if (wants === 'memory' && parsed.memory_body) parsed.intent = 'memory';
   } catch (err) {
     console.error('claude failed', err);
     return Response.json({ error: 'Could not reach Claude just now. Try again in a moment.' }, { status: 502 });
@@ -303,7 +324,7 @@ Deno.serve(async (req) => {
       // app handed us the question it asked.
       from_ask: !!ask,
       created_by: profile.id,
-    }).select('id, body, happened_on, happened_text, people').single();
+    }).select('id, body, happened_on, happened_text, people, family_id').single();
 
     if (error) {
       console.error('insert failed', error);
