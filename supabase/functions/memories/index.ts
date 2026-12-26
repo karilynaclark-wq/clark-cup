@@ -19,7 +19,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { isTender } from '../_shared/tender.ts';
 
-const MODEL = 'claude-opus-5-5';
+// Every call sends the family's whole record -- hundreds of lines by
+// now -- so the model's input price is what this costs, not the
+// answer's length. Haiku is roughly a fortieth of Opus on the same
+// prompt, and the work is recall and citation rather than reasoning.
+// If dates or citations start coming out wrong, claude-sonnet-5-6 is
+// the next step up and still well under half of Opus.
+const MODEL = 'claude-haiku-5-5';
 
 // What comes back from Claude. Deliberately flat: every field is a
 // string, a string array, or null. A nested nullable object is the kind
@@ -236,7 +242,9 @@ Deno.serve(async (req) => {
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 4096,
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      // No effort setting: it was there to keep Opus from thinking
+      // longer than this needs, and Haiku has nothing to hold back.
+      output_config: { format: { type: 'json_schema', schema: SCHEMA } },
       system,
       messages: [{
         role: 'user',
