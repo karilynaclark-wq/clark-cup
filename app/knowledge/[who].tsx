@@ -19,6 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
+import MemoryPhotos, { type MemoryPhoto } from '@/components/MemoryPhotos';
 
 const C = {
   bg:     '#f5f0e8',
@@ -42,7 +43,8 @@ type Entry = {
   // Set when this entry is a trip or occasion somebody put on the
   // calendar. Those can be opened to add photos.
   event_id: string | null;
-  memory_photos?: { count: number }[];
+  family_id: string;
+  memory_photos?: MemoryPhoto[];
 };
 
 // The page can also be opened for the whole record rather than one
@@ -115,7 +117,7 @@ export default function KnowledgePerson() {
     const all = person === EVERYONE;
     let q = supabase
       .from('memories')
-      .select('id, body, happened_on, happened_text, people, created_by, kind, event_id, memory_photos(count)')
+      .select('id, body, happened_on, happened_text, people, created_by, kind, event_id, family_id, memory_photos(id, url, kind, created_by)')
       .order('happened_on', { ascending: true, nullsFirst: false });
     if (!all) q = q.contains('people', [person]);
     const { data } = await q;
@@ -183,21 +185,31 @@ export default function KnowledgePerson() {
         {b.items.map((en, i) => {
           // An entry that came from the calendar keeps its event, so the
           // trip it records can be opened and photographed.
-          const shots = en.memory_photos?.[0]?.count ?? 0;
+          const shots = en.memory_photos ?? [];
           return (
             <View key={en.id} style={[styles.row, i < b.items.length - 1 && styles.rowBorder]}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowBody}>{en.body}</Text>
                 {!!whenLabel(en) && <Text style={styles.rowWhen}>{whenLabel(en)}</Text>}
-                {!!en.event_id && (
+                {en.event_id ? (
+                  // A trip keeps its photos on its own page, where they
+                  // are shown big and all together.
                   <TouchableOpacity
                     style={styles.photoBtn}
                     activeOpacity={0.7}
                     onPress={() => router.push(`/event/${en.event_id}` as never)}>
                     <Text style={styles.photoBtnText}>
-                      {shots === 0 ? 'Add photos' : `${shots} ${shots === 1 ? 'photo' : 'photos'}`}
+                      {shots.length === 0 ? 'Add photos' : `${shots.length} ${shots.length === 1 ? 'photo' : 'photos'}`}
                     </Text>
                   </TouchableOpacity>
+                ) : profile && (
+                  <MemoryPhotos
+                    memoryId={en.id}
+                    familyId={en.family_id}
+                    profileId={profile.id}
+                    photos={shots}
+                    onChanged={fetchData}
+                  />
                 )}
               </View>
               {en.created_by === profile?.id && (

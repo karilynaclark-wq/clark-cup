@@ -23,6 +23,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { householdOf, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
 import HintCard from '@/components/HintCard';
+import MemoryPhotos, { type MemoryPhoto } from '@/components/MemoryPhotos';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 
@@ -47,6 +48,8 @@ type Memory = {
   source: string;
   created_by: string | null;
   created_at: string;
+  family_id: string;
+  memory_photos?: MemoryPhoto[];
   profiles?: { username: string } | null;
 };
 
@@ -156,7 +159,7 @@ export default function Memories() {
 
     const [{ data: mems }, { data: shotRows }, { data: fam }, { data: members }] = await Promise.all([
       supabase.from('memories')
-        .select('id, body, happened_on, happened_text, people, source, created_by, created_at, profiles:created_by(username)')
+        .select('id, body, happened_on, happened_text, people, source, created_by, created_at, family_id, memory_photos(id, url, kind, created_by), profiles:created_by(username)')
         .order('created_at', { ascending: false }),
       supabase.from('photo_entries')
         .select('id, photo_url, caption, kind, week_start, profiles(username)')
@@ -456,6 +459,15 @@ export default function Memories() {
                   {whenLabel(featured) || 'date unknown'}
                   {featured.people.length > 0 && ` · ${featured.people.join(', ')}`}
                 </Text>
+                {profile && (
+                  <MemoryPhotos
+                    memoryId={featured.id}
+                    familyId={featured.family_id}
+                    profileId={profile.id}
+                    photos={featured.memory_photos ?? []}
+                    onChanged={fetchData}
+                  />
+                )}
                 {featured.created_by === profile?.id && (
                   <TouchableOpacity onPress={() => remove(featured)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                     <Text style={styles.featuredX}>Remove this memory</Text>
