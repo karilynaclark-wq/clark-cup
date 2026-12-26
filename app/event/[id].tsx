@@ -17,14 +17,13 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
+import { pickAndUploadPhotos, removeMemoryPhoto } from '@/lib/memoryPhotos';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const TILE = (SCREEN_W - 20 * 2 - 10) / 2;
-const QUALITY = 0.4;              // keeps an upload near 1MB rather than 5
 
 const C = {
   bg:     '#f5f0e8',
@@ -143,72 +142,18 @@ export default function EventPage() {
     if (!ev || picking.current) return;
     picking.current = true;
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (perm.status !== 'granted') {
-        Alert.alert('Permission needed', 'Please allow photo access.');
-        return;
-      }
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
-        allowsMultipleSelection: true,
-        quality: QUALITY,
-      });
-      if (picked.canceled || picked.assets.length === 0) return;
-
       setBusy(true);
-      const memoryId = await ensureMemory(ev);
-      const stamp = Date.now();
-      const failures: { index: number; why: string }[] = [];
-
-      for (let i = 0; i < picked.assets.length; i++) {
-        const asset = picked.assets[i];
-        if (asset.assetId && seen.current.has(asset.assetId)) continue;
-        setStatus(`Adding ${i + 1} of ${picked.assets.length}…`);
-
-        const attempt = async () => {
-          const isVideo = asset.type === 'video';
-          const ext = (asset.uri.split('.').pop() ?? (isVideo ? 'mov' : 'jpg')).toLowerCase();
-          const path = `events/${ev.id}/${profile!.id}-${stamp}-${i}.${ext}`;
-          const bytes = await (await fetch(asset.uri)).arrayBuffer();
-          const { error: upErr } = await supabase.storage.from('photos').upload(path, bytes, {
-            contentType: isVideo
-              ? `video/${ext === 'mov' ? 'quicktime' : ext}`
-              : `image/${ext === 'jpg' ? 'jpeg' : ext}`,
-            upsert: true,
-          });
-          if (upErr) throw upErr;
-          const url = supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
-          const { error } = await supabase.from('memory_photos').insert({
-            memory_id: memoryId,
-            family_id: profile!.family_id,
-            url,
-            kind: isVideo ? 'video' : 'image',
-            created_by: profile!.id,
-          });
-          if (error) throw error;
-          if (asset.assetId) seen.current.add(asset.assetId);
-        };
-
-        try {
-          await attempt();
-        } catch {
-          try {
-            setStatus(`Retrying ${i + 1} of ${picked.assets.length}…`);
-            await attempt();
-          } catch (err: any) {
-            failures.push({ index: i + 1, why: String(err?.message ?? 'unknown') });
-          }
-        }
-      }
-
-      await fetchData();
-      if (failures.length > 0) {
-        Alert.alert(
-          `${failures.length} of ${picked.assets.length} did not upload`,
-          `Number${failures.length > 1 ? 's' : ''} ${failures.map((f) => f.index).join(', ')} ` +
-          `in the order you picked them.\n\n${failures[0].why}`,
-        );
-      }
+      const r = await pickAndUploadPhotos({
+        // Made only when the first photo arrives, so an event nobody
+        // photographs never becomes a memory.
+        memoryId: () => ensureMemory(ev),
+        folder: `events/${ev.id}`,
+        profileId: profile!.id,
+        familyId: profile!.family_id!,
+        seen: seen.current,
+        onStatus: setStatus,
+      });
+      if (r.added > 0) await fetchData();
     } catch (err: any) {
       Alert.alert('Could not add those', String(err?.message ?? 'Something went wrong.'));
     } finally {
@@ -224,8 +169,7 @@ export default function EventPage() {
       {
         text: 'Remove', style: 'destructive',
         onPress: async () => {
-          const { error } = await supabase.from('memory_photos').delete().eq('id', p.id);
-          if (error) { Alert.alert('Could not remove that.'); return; }
+          if (!(await removeMemoryPhoto(p.id))) return;
           setViewing(null);
           await fetchData();
         },
