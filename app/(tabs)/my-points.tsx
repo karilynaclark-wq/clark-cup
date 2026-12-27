@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase, PointSubmission, Profile } from '@/lib/supabase';
 import {
@@ -154,10 +154,6 @@ export default function PointsScreen() {
   const [photoUri,     setPhotoUri]     = useState<string | null>(null);
   const [submitting,   setSubmitting]   = useState(false);
   const [asking,       setAsking]       = useState(false);  // Request, not Add
-  // Sent here by the How to Earn page's one-off row: open the request
-  // sheet straight away rather than making them find the button.
-  const { request } = useLocalSearchParams<{ request?: string }>();
-  const handedRequest = useRef(false);
   // A request can name someone else and can offer a choice of amounts.
   // The first amount is always the Points field, so the asker's own
   // suggestion is what stands if nobody votes.
@@ -288,15 +284,6 @@ export default function PointsScreen() {
   // ── Quick Add ─────────────────────────────────
   // One flow for every card. The points keep the card's name as it was
   // that day, so everywhere they show up says what the card said.
-  useEffect(() => {
-    if (handedRequest.current) return;
-    if (request) {
-      handedRequest.current = true;
-      setAsking(true);
-      setSubmitModal(true);
-    }
-  }, [request]);
-
   // Every way to earn, cheapest first. The family's cards keep their
   // saved position in `index`, so tapping one still opens the right
   // card however the grid is sorted.
@@ -305,17 +292,21 @@ export default function PointsScreen() {
       ...EARN_RULES.map((r: EarnRule) => ({
         key: `e-${r.key}`,
         emoji: r.emoji,
-        label: r.label,
+        label: r.short,
+        full: r.label,
         points: rates[r.key] ?? r.fallback,
-        tappable: false,
+        auto: true,
+        unit: r.unit,
         index: undefined as number | undefined,
       })),
       ...quickAdds.map((q, i) => ({
         key: `q-${i}`,
         emoji: q.emoji,
         label: q.label,
+        full: q.label,
         points: q.points,
-        tappable: true,
+        auto: false,
+        unit: 'each' as const,
         index: i,
       })),
     ];
@@ -552,22 +543,39 @@ export default function PointsScreen() {
             <Text style={styles.editLink}>Edit</Text>
           </TouchableOpacity>
         </View>
-        {/* One grid, cheapest first. The four the app awards itself
-            and the family's own cards are the same kind of thing to
-            whoever is reading them, so they are sorted together rather
-            than kept apart. A card carries its own index so the order
-            on screen does not have to match the order they are saved
-            in. */}
+        {/* Request comes first and stays first: it is the way in
+            for anything the other cards do not cover, so it should not
+            move about as amounts change. The rest are sorted by what
+            they are worth. */}
         <View style={styles.quickGrid}>
+          <TouchableOpacity
+            style={[styles.quickCard, styles.quickAsk]}
+            activeOpacity={0.8}
+            onPress={() => { setAsking(true); setSubmitModal(true); }}>
+            <Text style={styles.quickEmoji} numberOfLines={1}>🙋</Text>
+            <Text style={[styles.quickName, styles.quickAskName]}>Request One-Off Points</Text>
+            <Text style={[styles.quickPts, styles.quickAskPts]}>Your call</Text>
+          </TouchableOpacity>
+
           {earnTiles.map((t) => (
             <TouchableOpacity
               key={t.key}
-              style={[styles.quickCard, !t.tappable && styles.quickAuto]}
-              activeOpacity={t.tappable ? 0.75 : 1}
-              disabled={!t.tappable}
-              onPress={() => t.index !== undefined && openQuickAdd(t.index)}>
+              style={[styles.quickCard, t.auto && styles.quickAuto]}
+              activeOpacity={0.75}
+              onPress={() => {
+                if (t.auto) {
+                  Alert.alert(
+                    t.full,
+                    `Worth ${t.points} ${t.points === 1 ? 'point' : 'points'} ` +
+                    `${t.unit === 'win' ? 'a win' : 'each time'}, given automatically when you do it. ` +
+                    `There is nothing to claim.`,
+                  );
+                  return;
+                }
+                if (t.index !== undefined) openQuickAdd(t.index);
+              }}>
               <Text style={styles.quickEmoji} numberOfLines={1}>{t.emoji}</Text>
-              <Text style={styles.quickName} numberOfLines={2}>{t.label}</Text>
+              <Text style={styles.quickName}>{t.label}</Text>
               <Text style={styles.quickPts}>+{t.points}</Text>
             </TouchableOpacity>
           ))}
@@ -578,13 +586,6 @@ export default function PointsScreen() {
             {addsLoaded ? 'Tap Edit to add what else your family counts.' : ' '}
           </Text>
         )}
-      </View>
-
-      {/* Submit button */}
-      <View style={styles.submitWrap}>
-        <TouchableOpacity style={styles.submitBtn} onPress={() => { setAsking(true); setSubmitModal(true); }} activeOpacity={0.8}>
-          <Text style={styles.submitBtnText}>Request Points</Text>
-        </TouchableOpacity>
       </View>
 
       {/* Activity header */}
@@ -940,12 +941,20 @@ const styles = StyleSheet.create({
 
   // Three across, so twelve of them stay a glance rather than a scroll.
   quickGrid:   { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  quickCard:   { width: '31.5%', flexShrink: 0, backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'flex-start', gap: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  // The four the app awards itself: there to be read, not pressed.
-  quickAuto:   { backgroundColor: 'rgba(255,255,255,0.62)', shadowOpacity: 0 },
+  // No line cap and a minimum height rather than a fixed one: a long
+  // name wraps and the row grows, instead of being cut off.
+  quickCard:   { width: '31.5%', flexShrink: 0, minHeight: 104, backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'flex-start', gap: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  // The four the app awards itself: a shade back, since there is
+  // nothing to claim on them.
+  quickAuto:   { backgroundColor: '#ece6dc', shadowOpacity: 0 },
+  // The way in for anything the others do not cover, so it reads as
+  // the odd one out.
+  quickAsk:    { backgroundColor: '#e2dacd', shadowOpacity: 0 },
+  quickAskName:{ color: C.ink },
+  quickAskPts: { color: C.inkMid, fontSize: 11.5, fontWeight: '700' },
   quickEmoji:  { fontSize: 17 },
-  quickName:   { fontSize: 11.5, fontWeight: '700', color: C.ink, lineHeight: 15, minHeight: 30 },
-  quickPts:    { fontSize: 13.5, fontWeight: '800', color: '#3a6b4a' },
+  quickName:   { fontSize: 11.5, fontWeight: '700', color: C.ink, lineHeight: 15, flexGrow: 1 },
+  quickPts:    { fontSize: 13.5, fontWeight: '800', color: '#3a6b4a', marginTop: 2 },
 
   quickEmpty:    { fontSize: 14, color: C.inkMid, paddingVertical: 8 },
   editFields:    { flex: 1, gap: 8 },
@@ -967,9 +976,6 @@ const styles = StyleSheet.create({
   pollOptRemove: { fontSize: 15, color: C.inkDim, paddingHorizontal: 2 },
 
   // Submit button
-  submitWrap:    { paddingHorizontal: 20, paddingTop: 14 },
-  submitBtn:     { flex: 1, backgroundColor: C.ink, borderRadius: 22, paddingVertical: 17, alignItems: 'center' },
-  submitBtnText: { color: '#fff', fontSize: 16, fontWeight: '700', letterSpacing: 0.1 },
 
   // Activity list
   activityCard: { backgroundColor: C.card, borderRadius: 22, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 3, marginHorizontal: 20 },

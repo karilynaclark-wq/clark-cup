@@ -19,7 +19,10 @@ export type EarnRule = {
   // column instead; the page knows about that.
   key: 'record' | 'photo' | 'event' | 'contest';
   emoji: string;
+  // The full name, used where there is room: the edit sheet.
   label: string;
+  // What fits on a card without being cut off.
+  short: string;
   detail: string;
   // What it is worth when a family has not changed it. Must match the
   // fallback passed to point_value() in the trigger.
@@ -33,6 +36,7 @@ export const EARN_RULES: EarnRule[] = [
     key: 'record',
     emoji: '📅',
     label: 'Adding to the family record',
+    short: 'Family record',
     detail:
       'A memory, something about someone, or an answer to the week’s question. ' +
       'Every door pays the same.',
@@ -43,6 +47,7 @@ export const EARN_RULES: EarnRule[] = [
     key: 'contest',
     emoji: '📸',
     label: 'Winning the photo contest',
+    short: 'Photo contest',
     detail: 'One photo each per week. The family votes, and the winner takes it.',
     fallback: 100,
     unit: 'win',
@@ -51,6 +56,7 @@ export const EARN_RULES: EarnRule[] = [
     key: 'event',
     emoji: '🗓',
     label: 'Adding something to the calendar',
+    short: 'Calendar event',
     detail: 'A birthday, a trip, a wedding — anything the family should know is coming.',
     fallback: 10,
     unit: 'each',
@@ -59,6 +65,7 @@ export const EARN_RULES: EarnRule[] = [
     key: 'photo',
     emoji: '🖼',
     label: 'Putting a photo on a memory',
+    short: 'Photo on a memory',
     detail: 'Any picture added to something already in the record.',
     fallback: 5,
     unit: 'each',
