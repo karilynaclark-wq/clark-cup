@@ -23,6 +23,7 @@ import {
   type QuickAdd, MAX_QUICK_ADDS, DEFAULT_QUICK_ADDS,
   blankQuickAdd, normalizeQuickAdds,
 } from '@/lib/quickAdds';
+import { EARN_RULES, rateOf, type EarnRule } from '@/lib/earnRules';
 import { pointLabel } from '@/lib/points';
 import { useAuth } from '@/context/AuthContext';
 import FamilyLogo from '@/components/FamilyLogo';
@@ -140,6 +141,11 @@ export default function PointsScreen() {
   const [draftAdds,     setDraftAdds]     = useState<QuickAdd[]>(DEFAULT_QUICK_ADDS);
   const [savingAdds,    setSavingAdds]    = useState(false);
   const [addsLoaded,    setAddsLoaded]    = useState(false);
+  // The four that are the same for every family. The amounts are the
+  // ones the database awards, so they are editable here too.
+  const [rates,      setRates]      = useState<Record<string, number>>(
+    Object.fromEntries(EARN_RULES.map((r) => [r.key, r.fallback])));
+  const [draftRates, setDraftRates] = useState<Record<string, string>>({});
 
   // Custom submit state
   const [customName,   setCustomName]   = useState('');
@@ -150,10 +156,7 @@ export default function PointsScreen() {
   const [asking,       setAsking]       = useState(false);  // Request, not Add
   // Sent here by the How to Earn page's one-off row: open the request
   // sheet straight away rather than making them find the button.
-  // `claim` arrives with one of the family's own earn rules, so the
-  // sheet opens with its name and amount already in.
-  const { request, claim, claimPoints } =
-    useLocalSearchParams<{ request?: string; claim?: string; claimPoints?: string }>();
+  const { request } = useLocalSearchParams<{ request?: string }>();
   const handedRequest = useRef(false);
   // A request can name someone else and can offer a choice of amounts.
   // The first amount is always the Points field, so the asker's own
@@ -168,17 +171,37 @@ export default function PointsScreen() {
     if (!myProfile?.family_id) return;
     supabase
       .from('families')
-      .select('quick_adds')
+      .select('quick_adds, point_values, contest_points')
       .eq('id', myProfile.family_id)
       .maybeSingle()
       .then(({ data }) => {
         setAddsLoaded(true);
         const restored = normalizeQuickAdds((data as any)?.quick_adds);
         if (restored) setQuickAdds(restored);
+        const saved = (data as any)?.point_values ?? null;
+        const contest = (data as any)?.contest_points ?? null;
+        setRates(Object.fromEntries(EARN_RULES.map((r) => [r.key, rateOf(r, saved, contest)])));
       });
   }, [myProfile?.family_id]);
 
   const saveQuickAdds = async () => {
+    // The four evergreen amounts ride along with the cards: one Save
+    // for everything in the sheet. Anything not a plain number goes
+    // back to the default rather than being stored as zero.
+    const cleanRates: Record<string, number> = {};
+    for (const r of EARN_RULES) {
+      const typed = (draftRates[r.key] ?? '').trim();
+      const n = Number(typed);
+      cleanRates[r.key] = typed === '' || !Number.isFinite(n)
+        ? r.fallback
+        : Math.max(0, Math.min(1000, Math.round(n)));
+    }
+    // The contest keeps its own column; the rest are one blob.
+    const values: Record<string, string> = {};
+    for (const r of EARN_RULES) {
+      if (r.key !== 'contest') values[r.key] = String(cleanRates[r.key]);
+    }
+
     // A card with no name is one the family cleared out, so drop it.
     const cleaned = draftAdds
       .filter((q) => q.label.trim() !== '')
@@ -192,11 +215,12 @@ export default function PointsScreen() {
     setSavingAdds(true);
     const { error } = await supabase
       .from('families')
-      .update({ quick_adds: cleaned })
+      .update({ quick_adds: cleaned, point_values: values, contest_points: cleanRates.contest })
       .eq('id', myProfile!.family_id);
     setSavingAdds(false);
     if (error) { Alert.alert('Error', 'Could not save your Quick Add cards.'); return; }
     setQuickAdds(cleaned);
+    setRates(cleanRates);
     setEditModal(false);
   };
 
@@ -270,14 +294,8 @@ export default function PointsScreen() {
       handedRequest.current = true;
       setAsking(true);
       setSubmitModal(true);
-    } else if (claim) {
-      handedRequest.current = true;
-      setAsking(false);
-      setCustomName(String(claim));
-      setCustomPoints(String(Number(claimPoints) || ''));
-      setSubmitModal(true);
     }
-  }, [request, claim, claimPoints]);
+  }, [request]);
 
   const openCard = activeAdd === null ? null : quickAdds[activeAdd];
   const openQuickAdd = (i: number) => { setActiveAdd(i); setPickedUsers(new Set()); };
@@ -495,36 +513,39 @@ export default function PointsScreen() {
         </View>
       )}
 
-      {/* Points & How to Earn */}
-      <View style={styles.section}>
-        <TouchableOpacity
-          style={styles.earnLink}
-          onPress={() => router.push('/cup/earning' as never)}
-          activeOpacity={0.7}>
-          <Text style={styles.earnIcon}>⭐</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.earnLabel}>Points &amp; How to Earn</Text>
-            <Text style={styles.earnDetail}>What everything is worth, and how to change it</Text>
-          </View>
-          <Text style={styles.earnChevron}>›</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Quick Add */}
+      {/* Add or Set Points: every way to earn, in one place */}
       <View style={styles.section}>
         <View style={styles.quickHeader}>
-          <Text style={styles.sectionLabel}>Quick Add</Text>
+          <Text style={styles.sectionLabel}>Add or Set Points</Text>
           <TouchableOpacity
-            onPress={() => { setDraftAdds(quickAdds); setEditModal(true); }}
+            onPress={() => {
+              setDraftAdds(quickAdds);
+              setDraftRates(Object.fromEntries(EARN_RULES.map((r) => [r.key, String(rates[r.key] ?? r.fallback)])));
+              setEditModal(true);
+            }}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Text style={styles.editLink}>Edit</Text>
           </TouchableOpacity>
         </View>
+        {/* Always open to everyone, and awarded automatically -- so
+            these are shown rather than tapped. */}
+        <View style={styles.alwaysCard}>
+          {EARN_RULES.map((r: EarnRule, i) => (
+            <View key={r.key} style={[styles.alwaysRow, i < EARN_RULES.length - 1 && styles.alwaysBorder]}>
+              <Text style={styles.alwaysEmoji}>{r.emoji}</Text>
+              <Text style={styles.alwaysLabel} numberOfLines={1}>{r.label}</Text>
+              <Text style={styles.alwaysPts}>+{rates[r.key] ?? r.fallback}</Text>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.oursLabel}>What your family counts</Text>
+
         {quickAdds.length === 0 ? (
           // Blank until the fetch lands, so a family who has cards does
           // not see "none" flash before they arrive.
           <Text style={styles.quickEmpty}>
-            {addsLoaded ? 'No Quick Add cards yet — tap Edit to make one.' : ' '}
+            {addsLoaded ? 'Nothing yet — tap Edit to add what your family counts.' : ' '}
           </Text>
         ) : (
           <View style={styles.quickGrid}>
@@ -590,16 +611,44 @@ export default function PointsScreen() {
             <TouchableOpacity onPress={() => setEditModal(false)}>
               <Text style={styles.modalCancel}>Cancel</Text>
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>Edit Quick Add</Text>
+            <Text style={styles.modalTitle}>Add or Set Points</Text>
             <TouchableOpacity onPress={saveQuickAdds} disabled={savingAdds}>
               <Text style={[styles.modalDone, savingAdds && { opacity: 0.4 }]}>Save</Text>
             </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
+            {/* The four that exist for every family. They are awarded
+                automatically, so only the amount is editable. */}
             <Text style={styles.editIntro}>
-              Quick Add cards are the things your family does often, so nobody
-              types them out every time. Tap the icon to change it — any emoji
-              works. Up to {MAX_QUICK_ADDS} cards.
+              These four are always open to everyone, and the app awards them
+              on its own. Set what each is worth for your family.
+            </Text>
+            <View style={styles.alwaysCard}>
+              {EARN_RULES.map((r: EarnRule, i) => (
+                <View key={r.key} style={[styles.alwaysRow, i < EARN_RULES.length - 1 && styles.alwaysBorder]}>
+                  <Text style={styles.alwaysEmoji}>{r.emoji}</Text>
+                  <Text style={styles.alwaysLabel} numberOfLines={2}>{r.label}</Text>
+                  <TextInput
+                    style={[styles.input, styles.editPtsInput]}
+                    value={draftRates[r.key] ?? ''}
+                    onChangeText={(t) => setDraftRates((d) => ({ ...d, [r.key]: t.replace(/[^0-9]/g, '') }))}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    selectTextOnFocus
+                    accessibilityLabel={`Points for ${r.label}`}
+                  />
+                </View>
+              ))}
+            </View>
+            <Text style={styles.editNote}>
+              A change applies to everything earned from now on — nobody loses what
+              they have already banked.
+            </Text>
+
+            <Text style={styles.editIntro}>
+              Below is what your family counts: the things you do often, so nobody
+              types them out every time. Tap one on The Cup to claim it. Tap the
+              icon to change it — any emoji works. Up to {MAX_QUICK_ADDS}.
             </Text>
             {draftAdds.map((q, i) => (
               <View key={i} style={styles.editRow}>
@@ -820,13 +869,6 @@ const styles = StyleSheet.create({
   historyChevron: { fontSize: 14, color: C.inkDim },
   list:      { paddingBottom: 48 },
 
-  // Points & How to Earn
-  earnLink:    { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 18, paddingVertical: 15, paddingHorizontal: 16, borderLeftWidth: 3, borderLeftColor: '#3a6b4a' },
-  earnIcon:    { fontSize: 20 },
-  earnLabel:   { fontSize: 15, fontWeight: '700', color: C.ink },
-  earnDetail:  { fontSize: 12.5, color: C.inkMid, marginTop: 3 },
-  earnChevron: { fontSize: 22, color: C.inkDim },
-
   // Header
   header:      { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20 },
   headerTop:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 },
@@ -853,6 +895,15 @@ const styles = StyleSheet.create({
   editRemove:    { fontSize: 17, color: C.inkDim, marginTop: 15, paddingLeft: 2 },
   editAddBtn:    { borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(28,26,22,0.20)', paddingVertical: 14, alignItems: 'center', marginTop: 4 },
   editAddText:   { fontSize: 15, fontWeight: '600', color: C.accent },
+  editNote:    { fontSize: 12, color: C.inkMid, lineHeight: 18, marginTop: -4, marginBottom: 20 },
+  alwaysCard:  { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', marginBottom: 18 },
+  alwaysRow:   { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
+  alwaysBorder:{ borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.06)' },
+  alwaysEmoji: { fontSize: 16 },
+  alwaysLabel: { flex: 1, fontSize: 13.5, color: C.ink, fontWeight: '600' },
+  alwaysPts:   { fontSize: 14, fontWeight: '800', color: '#3a6b4a' },
+  oursLabel:   { fontSize: 11, fontWeight: '700', color: C.inkDim, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
+
   quickEmpty:    { fontSize: 14, color: C.inkMid, paddingVertical: 8 },
   editFields:    { flex: 1, gap: 8 },
   editPtsRow:    { flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -12,7 +12,9 @@ export type QuickAdd = {
   category: string;
 };
 
-export const MAX_QUICK_ADDS = 4;
+// This list is now the whole menu of what a family counts, not four
+// shortcuts beside it, so there is room for more than four.
+export const MAX_QUICK_ADDS = 12;
 
 // A new family starts with none: what counts for points is theirs to
 // decide, so they build the cards rather than inherit ours.
