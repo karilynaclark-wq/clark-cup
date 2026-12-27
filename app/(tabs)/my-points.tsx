@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase, PointSubmission, Profile } from '@/lib/supabase';
 import {
@@ -148,6 +148,10 @@ export default function PointsScreen() {
   const [photoUri,     setPhotoUri]     = useState<string | null>(null);
   const [submitting,   setSubmitting]   = useState(false);
   const [asking,       setAsking]       = useState(false);  // Request, not Add
+  // Sent here by the How to Earn page's one-off row: open the request
+  // sheet straight away rather than making them find the button.
+  const { request } = useLocalSearchParams<{ request?: string }>();
+  const handedRequest = useRef(false);
   // A request can name someone else and can offer a choice of amounts.
   // The first amount is always the Points field, so the asker's own
   // suggestion is what stands if nobody votes.
@@ -257,6 +261,14 @@ export default function PointsScreen() {
   // ── Quick Add ─────────────────────────────────
   // One flow for every card. The points keep the card's name as it was
   // that day, so everywhere they show up says what the card said.
+  useEffect(() => {
+    if (request && !handedRequest.current) {
+      handedRequest.current = true;
+      setAsking(true);
+      setSubmitModal(true);
+    }
+  }, [request]);
+
   const openCard = activeAdd === null ? null : quickAdds[activeAdd];
   const openQuickAdd = (i: number) => { setActiveAdd(i); setPickedUsers(new Set()); };
   const closeQuickAdd = () => { setActiveAdd(null); setPickedUsers(new Set()); };
@@ -472,6 +484,21 @@ export default function PointsScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Points & How to Earn */}
+      <View style={styles.section}>
+        <TouchableOpacity
+          style={styles.earnLink}
+          onPress={() => router.push('/cup/earning' as never)}
+          activeOpacity={0.7}>
+          <Text style={styles.earnIcon}>⭐</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.earnLabel}>Points &amp; How to Earn</Text>
+            <Text style={styles.earnDetail}>What everything is worth, and how to change it</Text>
+          </View>
+          <Text style={styles.earnChevron}>›</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* Quick Add */}
       <View style={styles.section}>
@@ -782,6 +809,13 @@ const styles = StyleSheet.create({
   historyLabel:   { flex: 1, fontSize: 12, fontWeight: '600', color: C.ink, letterSpacing: 0.2 },
   historyChevron: { fontSize: 14, color: C.inkDim },
   list:      { paddingBottom: 48 },
+
+  // Points & How to Earn
+  earnLink:    { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 18, paddingVertical: 15, paddingHorizontal: 16, borderLeftWidth: 3, borderLeftColor: '#3a6b4a' },
+  earnIcon:    { fontSize: 20 },
+  earnLabel:   { fontSize: 15, fontWeight: '700', color: C.ink },
+  earnDetail:  { fontSize: 12.5, color: C.inkMid, marginTop: 3 },
+  earnChevron: { fontSize: 22, color: C.inkDim },
 
   // Header
   header:      { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 20 },
