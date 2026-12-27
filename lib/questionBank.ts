@@ -29,10 +29,35 @@ export type QuestionTheme = {
   title: string;
   // One line under the heading. Say what kind of answer belongs here.
   blurb: string;
+  // Months (1-12) this theme belongs to, for anything tied to a time of
+  // year. In season it sorts to the top of the page; out of season it
+  // stays listed, because somebody remembering a Christmas in July
+  // should still be able to write it down.
+  months?: number[];
   questions: BankQuestion[];
 };
 
 export const THEMES: QuestionTheme[] = [
+  {
+    key: 'christmas',
+    title: 'Christmas',
+    blurb: 'While it is still fresh. Older ones count too -- say which year.',
+    months: [11, 12, 1],
+    questions: [
+      { id: 'x-memory',    about: 'family', text: 'What’s your favourite Christmas memory?' },
+      { id: 'x-tradition', about: 'family', text: 'What’s your favourite Christmas tradition?' },
+      { id: 'x-morning',   about: 'family', text: 'What were Christmas mornings like growing up?' },
+      { id: 'x-table',     about: 'family', text: 'What is always on the table, and who makes it?' },
+      { id: 'x-gift',      about: 'family', text: 'What’s the best present you have ever been given?' },
+      { id: 'x-gave',      about: 'family', text: 'What’s the best present you have ever given someone?' },
+      { id: 'x-best',      about: 'family', text: 'Who gives the best presents, and what gave them away?' },
+      { id: 'x-wrong',     about: 'family', text: 'Which Christmas went wrong, and how?' },
+      { id: 'x-ornament',  about: 'family', text: 'Which decoration has a story behind it?' },
+      { id: 'x-together',  about: 'family', text: 'Which year was everyone together, and what do you remember about it?' },
+      { id: 'x-whose',     about: 'person', text: (n) => `What is ${n} like at Christmas?` },
+      { id: 'x-person',    about: 'person', text: (n) => `What is a Christmas you remember with ${n}?` },
+    ],
+  },
   {
     key: 'people',
     title: 'About someone',
@@ -80,7 +105,15 @@ export function questionText(q: BankQuestion, name = 'them'): string {
 }
 
 // Themes with nothing in them yet are skipped rather than shown empty.
-export const filledThemes = () => THEMES.filter((t) => t.questions.length > 0);
+// A seasonal theme comes first while its season is on, so at Christmas
+// the Christmas questions are the ones you land on.
+export function filledThemes(now = new Date()): QuestionTheme[] {
+  const month = now.getMonth() + 1;
+  const inSeason = (t: QuestionTheme) => !!t.months?.includes(month);
+  return THEMES
+    .filter((t) => t.questions.length > 0)
+    .sort((a, b) => Number(inSeason(b)) - Number(inSeason(a)));
+}
 
 export const totalQuestions = () =>
   THEMES.reduce((n, t) => n + t.questions.length, 0);
