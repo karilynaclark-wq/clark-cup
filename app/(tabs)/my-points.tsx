@@ -633,80 +633,92 @@ export default function PointsScreen() {
             </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
-            {/* The four that exist for every family. They are awarded
-                automatically, so only the amount is editable. */}
+            {/* One row shape for everything in here: icon, name,
+                amount. The four the app awards itself have a fixed
+                icon and name, so those two are plain text rather than
+                fields -- but the row, the amount box and the "points
+                each" after it are the same as the family's own. */}
             <Text style={styles.editIntro}>
-              These four are always open to everyone, and the app awards them
-              on its own. Set what each is worth for your family.
+              Set what each is worth for your family. The first four are always
+              open to everyone and the app awards them on its own; the rest are
+              yours to name, and are the ones you tap on The Cup to claim.
             </Text>
+
             <View style={styles.earnList}>
-              {EARN_RULES.map((r: EarnRule, i) => (
-                <View key={r.key} style={[styles.earnRow, i < EARN_RULES.length - 1 && styles.earnBorder]}>
-                  <Text style={styles.earnEmoji}>{r.emoji}</Text>
-                  <Text style={[styles.earnName, { flex: 1 }]} numberOfLines={2}>{r.label}</Text>
+              {EARN_RULES.map((r: EarnRule) => (
+                <View key={r.key} style={[styles.editRow, styles.earnBorder]}>
+                  <View style={styles.editEmojiFixed}>
+                    <Text style={styles.editEmojiText}>{r.emoji}</Text>
+                  </View>
+                  <View style={styles.editFields}>
+                    <Text style={styles.editNameFixed} numberOfLines={2}>{r.label}</Text>
+                    <View style={styles.editPtsRow}>
+                      <TextInput
+                        style={[styles.input, styles.editPtsInput]}
+                        value={draftRates[r.key] ?? ''}
+                        onChangeText={(t) => setDraftRates((d) => ({ ...d, [r.key]: t.replace(/[^0-9]/g, '') }))}
+                        keyboardType="number-pad"
+                        maxLength={4}
+                        selectTextOnFocus
+                        accessibilityLabel={`Points for ${r.label}`}
+                      />
+                      <Text style={styles.editPtsSuffix}>
+                        {r.unit === 'win' ? 'points a win' : 'points each'}
+                      </Text>
+                    </View>
+                  </View>
+                  {/* Nothing to remove: these exist for every family. */}
+                  <View style={styles.editRemoveGap} />
+                </View>
+              ))}
+
+              {draftAdds.map((q, i) => (
+                <View key={i} style={[styles.editRow, i < draftAdds.length - 1 && styles.earnBorder]}>
+                  {/* An ordinary text field: tap it and use the emoji key. */}
                   <TextInput
-                    style={[styles.input, styles.editPtsInput]}
-                    value={draftRates[r.key] ?? ''}
-                    onChangeText={(t) => setDraftRates((d) => ({ ...d, [r.key]: t.replace(/[^0-9]/g, '') }))}
-                    keyboardType="number-pad"
-                    maxLength={4}
-                    selectTextOnFocus
-                    accessibilityLabel={`Points for ${r.label}`}
+                    style={styles.editEmojiInput}
+                    value={q.emoji}
+                    onChangeText={(t) => setDraftAdds((d) => d.map((x, j) => j === i ? { ...x, emoji: t.slice(0, 8) } : x))}
+                    maxLength={8}
+                    placeholder="⭐️"
+                    placeholderTextColor={C.inkDim}
+                    accessibilityLabel={`Icon for ${q.label || 'this one'}`}
                   />
+                  <View style={styles.editFields}>
+                    <TextInput
+                      style={styles.input}
+                      value={q.label}
+                      onChangeText={(t) => setDraftAdds((d) => d.map((x, j) => j === i ? { ...x, label: t } : x))}
+                      placeholder="What it is called"
+                      placeholderTextColor={C.inkDim}
+                    />
+                    <View style={styles.editPtsRow}>
+                      <TextInput
+                        style={[styles.input, styles.editPtsInput]}
+                        value={String(q.points)}
+                        onChangeText={(t) => setDraftAdds((d) => d.map((x, j) => j === i ? { ...x, points: t.replace(/[^0-9]/g, '') as any } : x))}
+                        keyboardType="number-pad"
+                        placeholder="10"
+                        placeholderTextColor={C.inkDim}
+                      />
+                      <Text style={styles.editPtsSuffix}>points each</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setDraftAdds((d) => d.filter((_, j) => j !== i))}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityLabel={`Remove ${q.label || 'this one'}`}>
+                    <Text style={styles.editRemove}>✕</Text>
+                  </TouchableOpacity>
                 </View>
               ))}
             </View>
+
             <Text style={styles.editNote}>
               A change applies to everything earned from now on — nobody loses what
-              they have already banked.
+              they have already banked. Up to {MAX_QUICK_ADDS} of your own.
             </Text>
 
-            <Text style={styles.editIntro}>
-              Add anything else your family counts — the things you do often, so
-              nobody types them out every time. These are the ones you tap on The
-              Cup to claim. Tap an icon to change it; any emoji works. Up to
-              {MAX_QUICK_ADDS}.
-            </Text>
-            {draftAdds.map((q, i) => (
-              <View key={i} style={styles.editRow}>
-                {/* An ordinary text field: tap it and use the emoji key. */}
-                <TextInput
-                  style={styles.editEmojiInput}
-                  value={q.emoji}
-                  onChangeText={(t) => setDraftAdds((d) => d.map((x, j) => j === i ? { ...x, emoji: t.slice(0, 8) } : x))}
-                  maxLength={8}
-                  placeholder="⭐️"
-                  placeholderTextColor={C.inkDim}
-                  accessibilityLabel={`Icon for ${q.label || 'this card'}`}
-                />
-                <View style={styles.editFields}>
-                  <TextInput
-                    style={styles.input}
-                    value={q.label}
-                    onChangeText={(t) => setDraftAdds((d) => d.map((x, j) => j === i ? { ...x, label: t } : x))}
-                    placeholder="What it is called"
-                    placeholderTextColor={C.inkDim}
-                  />
-                  <View style={styles.editPtsRow}>
-                    <TextInput
-                      style={[styles.input, styles.editPtsInput]}
-                      value={String(q.points)}
-                      onChangeText={(t) => setDraftAdds((d) => d.map((x, j) => j === i ? { ...x, points: t.replace(/[^0-9]/g, '') as any } : x))}
-                      keyboardType="number-pad"
-                      placeholder="10"
-                      placeholderTextColor={C.inkDim}
-                    />
-                    <Text style={styles.editPtsSuffix}>points each</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  onPress={() => setDraftAdds((d) => d.filter((_, j) => j !== i))}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityLabel={`Remove ${q.label || 'this card'}`}>
-                  <Text style={styles.editRemove}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
             {draftAdds.length < MAX_QUICK_ADDS && (
               <TouchableOpacity
                 style={styles.editAddBtn}
@@ -906,7 +918,14 @@ const styles = StyleSheet.create({
   quickHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   editLink:      { fontSize: 14, fontWeight: '600', color: C.accent },
   editIntro:     { fontSize: 13, color: C.inkMid, lineHeight: 19, marginBottom: 20 },
-  editRow:       { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 18 },
+  editRow:       { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 14, paddingVertical: 16 },
+  // The four the app awards itself: a fixed icon and name, sitting in
+  // the same places as the editable ones so the rows line up.
+  editEmojiFixed:{ width: 54, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  editEmojiText: { fontSize: 24 },
+  editNameFixed: { fontSize: 16, fontWeight: '700', color: C.ink, paddingVertical: 14, lineHeight: 21 },
+  // Keeps the amount boxes in line with the rows that have an ✕.
+  editRemoveGap: { width: 17, paddingLeft: 2 },
   editEmojiInput:{ width: 54, height: 50, borderRadius: 12, backgroundColor: C.bg, borderWidth: 1, borderColor: 'rgba(28,26,22,0.10)', textAlign: 'center', fontSize: 24 },
   editRemove:    { fontSize: 17, color: C.inkDim, marginTop: 15, paddingLeft: 2 },
   editAddBtn:    { borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(28,26,22,0.20)', paddingVertical: 14, alignItems: 'center', marginTop: 4 },
