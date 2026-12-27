@@ -40,22 +40,15 @@ export type QuestionTheme = {
 export const THEMES: QuestionTheme[] = [
   {
     key: 'holidays',
-    title: 'The holidays',
-    blurb: 'Whatever your family keeps at the end of the year. Older ones count too -- say which year.',
+    title: 'Christmas & Hanukkah',
+    blurb: 'While it is still fresh. Older ones count too -- say which year.',
     months: [11, 12, 1],
     questions: [
-      { id: 'x-memory',    about: 'family', text: 'What’s your favourite holiday memory?' },
-      { id: 'x-tradition', about: 'family', text: 'What’s your favourite holiday tradition?' },
+      { id: 'x-memory',    about: 'family', text: 'What’s your favourite Christmas or Hanukkah memory?' },
+      { id: 'x-tradition', about: 'family', text: 'What’s your favourite Christmas or Hanukkah tradition?' },
       { id: 'x-best',      about: 'family', text: 'Who gives the best presents, and what gave them away?' },
-      { id: 'x-morning',   about: 'family', text: 'What were the holidays like growing up?' },
       { id: 'x-table',     about: 'family', text: 'What is always on the table, and who makes it?' },
-      { id: 'x-gift',      about: 'family', text: 'What’s the best present you have ever been given?' },
-      { id: 'x-gave',      about: 'family', text: 'What’s the best present you have ever given someone?' },
-      { id: 'x-wrong',     about: 'family', text: 'Which year went wrong, and how?' },
-      { id: 'x-ornament',  about: 'family', text: 'Which decoration has a story behind it?' },
       { id: 'x-together',  about: 'family', text: 'Which year was everyone together, and what do you remember about it?' },
-      { id: 'x-whose',     about: 'person', text: (n) => `What is ${n} like at this time of year?` },
-      { id: 'x-person',    about: 'person', text: (n) => `What is a holiday you remember with ${n}?` },
     ],
   },
   {
