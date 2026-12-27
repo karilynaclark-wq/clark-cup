@@ -297,6 +297,31 @@ export default function PointsScreen() {
     }
   }, [request]);
 
+  // Every way to earn, cheapest first. The family's cards keep their
+  // saved position in `index`, so tapping one still opens the right
+  // card however the grid is sorted.
+  const earnTiles = useMemo(() => {
+    const tiles = [
+      ...EARN_RULES.map((r: EarnRule) => ({
+        key: `e-${r.key}`,
+        emoji: r.emoji,
+        label: r.label,
+        points: rates[r.key] ?? r.fallback,
+        tappable: false,
+        index: undefined as number | undefined,
+      })),
+      ...quickAdds.map((q, i) => ({
+        key: `q-${i}`,
+        emoji: q.emoji,
+        label: q.label,
+        points: q.points,
+        tappable: true,
+        index: i,
+      })),
+    ];
+    return tiles.sort((a, b) => a.points - b.points);
+  }, [rates, quickAdds]);
+
   const openCard = activeAdd === null ? null : quickAdds[activeAdd];
   const openQuickAdd = (i: number) => { setActiveAdd(i); setPickedUsers(new Set()); };
   const closeQuickAdd = () => { setActiveAdd(null); setPickedUsers(new Set()); };
@@ -527,36 +552,23 @@ export default function PointsScreen() {
             <Text style={styles.editLink}>Edit</Text>
           </TouchableOpacity>
         </View>
-        {/* One list. The four at the top are the same for every
-            family and the app awards them itself; the rest are the
-            family's own and are tapped to claim. Same list either way,
-            because to the person reading it they are all just ways to
-            score. */}
-        <View style={styles.earnList}>
-          {EARN_RULES.map((r: EarnRule) => (
-            <View key={r.key} style={[styles.earnRow, styles.earnBorder]}>
-              <Text style={styles.earnEmoji}>{r.emoji}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.earnName} numberOfLines={1}>{r.label}</Text>
-                <Text style={styles.earnHow}>Automatic</Text>
-              </View>
-              <Text style={styles.earnPts}>+{rates[r.key] ?? r.fallback}</Text>
-            </View>
-          ))}
-
-          {quickAdds.map((q, i) => (
+        {/* One grid, cheapest first. The four the app awards itself
+            and the family's own cards are the same kind of thing to
+            whoever is reading them, so they are sorted together rather
+            than kept apart. A card carries its own index so the order
+            on screen does not have to match the order they are saved
+            in. */}
+        <View style={styles.quickGrid}>
+          {earnTiles.map((t) => (
             <TouchableOpacity
-              key={`q${i}`}
-              style={[styles.earnRow, i < quickAdds.length - 1 && styles.earnBorder]}
-              activeOpacity={0.7}
-              onPress={() => openQuickAdd(i)}>
-              <Text style={styles.earnEmoji}>{q.emoji}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.earnName} numberOfLines={1}>{q.label}</Text>
-                <Text style={styles.earnTap}>Tap to add</Text>
-              </View>
-              <Text style={styles.earnPts}>+{q.points}</Text>
-              <Text style={styles.earnChevron}>›</Text>
+              key={t.key}
+              style={[styles.quickCard, !t.tappable && styles.quickAuto]}
+              activeOpacity={t.tappable ? 0.75 : 1}
+              disabled={!t.tappable}
+              onPress={() => t.index !== undefined && openQuickAdd(t.index)}>
+              <Text style={styles.quickEmoji} numberOfLines={1}>{t.emoji}</Text>
+              <Text style={styles.quickName} numberOfLines={2}>{t.label}</Text>
+              <Text style={styles.quickPts}>+{t.points}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -906,10 +918,15 @@ const styles = StyleSheet.create({
   earnBorder:  { borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.06)' },
   earnEmoji:   { fontSize: 18 },
   earnName:    { fontSize: 14.5, color: C.ink, fontWeight: '700' },
-  earnHow:     { fontSize: 11, color: C.inkDim, marginTop: 2 },
-  earnTap:     { fontSize: 11, color: '#3a6b4a', fontWeight: '700', marginTop: 2 },
-  earnPts:     { fontSize: 15, fontWeight: '800', color: '#3a6b4a' },
-  earnChevron: { fontSize: 19, color: C.inkDim, marginLeft: -2 },
+
+  // Three across, so twelve of them stay a glance rather than a scroll.
+  quickGrid:   { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickCard:   { width: '31.5%', flexShrink: 0, backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'flex-start', gap: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  // The four the app awards itself: there to be read, not pressed.
+  quickAuto:   { backgroundColor: 'rgba(255,255,255,0.62)', shadowOpacity: 0 },
+  quickEmoji:  { fontSize: 17 },
+  quickName:   { fontSize: 11.5, fontWeight: '700', color: C.ink, lineHeight: 15, minHeight: 30 },
+  quickPts:    { fontSize: 13.5, fontWeight: '800', color: '#3a6b4a' },
 
   quickEmpty:    { fontSize: 14, color: C.inkMid, paddingVertical: 8 },
   editFields:    { flex: 1, gap: 8 },
