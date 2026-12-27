@@ -17,7 +17,10 @@ import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { EARN_RULES, rateOf, type EarnRule } from '@/lib/earnRules';
+import {
+  EARN_RULES, rateOf, type EarnRule,
+  type CustomRule, MAX_CUSTOM_RULES, blankCustomRule, normalizeCustomRules,
+} from '@/lib/earnRules';
 
 const C = {
   bg:     '#f5f0e8',
@@ -40,12 +43,15 @@ export default function EarningScreen() {
   const [rates, setRates] = useState<Record<string, number>>({});
   // What is in the boxes while editing, as typed.
   const [draft, setDraft] = useState<Record<string, string>>({});
+  // The family's own rules, and the copy being edited.
+  const [custom, setCustom] = useState<CustomRule[]>([]);
+  const [draftCustom, setDraftCustom] = useState<CustomRule[]>([]);
 
   const load = async () => {
     if (!profile?.family_id) { setLoading(false); return; }
     const { data } = await supabase
       .from('families')
-      .select('point_values, contest_points')
+      .select('point_values, contest_points, earn_rules')
       .eq('id', profile.family_id)
       .maybeSingle();
     const saved = (data as any)?.point_values ?? null;
@@ -53,6 +59,7 @@ export default function EarningScreen() {
     const next: Record<string, number> = {};
     for (const r of EARN_RULES) next[r.key] = rateOf(r, saved, contest);
     setRates(next);
+    setCustom(normalizeCustomRules((data as any)?.earn_rules));
     setLoading(false);
   };
 
@@ -60,6 +67,7 @@ export default function EarningScreen() {
 
   const startEdit = () => {
     setDraft(Object.fromEntries(EARN_RULES.map((r) => [r.key, String(rates[r.key] ?? r.fallback)])));
+    setDraftCustom(custom.map((r) => ({ ...r })));
     setEditing(true);
   };
 
@@ -83,14 +91,19 @@ export default function EarningScreen() {
     for (const r of EARN_RULES) {
       if (r.key !== 'contest') values[r.key] = String(cleaned[r.key]);
     }
+    // A rule with no name was started and left blank: drop it rather
+    // than saving a nameless row nobody can claim.
+    const keptCustom = normalizeCustomRules(draftCustom);
+
     const { error } = await supabase
       .from('families')
-      .update({ point_values: values, contest_points: cleaned.contest })
+      .update({ point_values: values, contest_points: cleaned.contest, earn_rules: keptCustom })
       .eq('id', profile.family_id);
     setSaving(false);
 
     if (error) { Alert.alert('Could not save', 'Those amounts did not stick. Try again.'); return; }
     setRates(cleaned);
+    setCustom(keptCustom);
     setEditing(false);
   };
 
@@ -119,6 +132,81 @@ export default function EarningScreen() {
       )}
     </View>
   );
+
+  // Claiming goes through the submit sheet on The Cup, with the name
+  // and amount filled in -- the same path as a Quick Add, so it reaches
+  // the activity feed the same way.
+  const claim = (r: CustomRule) =>
+    router.push({
+      pathname: '/(tabs)/my-points',
+      params: { claim: r.label, claimPoints: String(r.points) },
+    } as never);
+
+  const setRule = (i: number, patch: Partial<CustomRule>) =>
+    setDraftCustom((list) => list.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+
+  const customRow = (r: CustomRule, i: number) =>
+    editing ? (
+      <View key={r.id} style={styles.editRule}>
+        <View style={styles.editTop}>
+          <TextInput
+            style={styles.emojiInput}
+            value={r.emoji}
+            onChangeText={(t) => setRule(i, { emoji: t.slice(0, 2) || '⭐' })}
+            maxLength={2}
+            accessibilityLabel="Icon"
+          />
+          <TextInput
+            style={styles.labelInput}
+            value={r.label}
+            onChangeText={(t) => setRule(i, { label: t.slice(0, 40) })}
+            placeholder="What it is, e.g. Sunday call"
+            placeholderTextColor={C.inkDim}
+            maxLength={40}
+          />
+          <TextInput
+            style={styles.input}
+            value={String(r.points)}
+            onChangeText={(t) => setRule(i, { points: Number(t.replace(/[^0-9]/g, '')) || 0 })}
+            keyboardType="number-pad"
+            maxLength={4}
+            selectTextOnFocus
+            accessibilityLabel={`Points for ${r.label || 'this'}`}
+          />
+        </View>
+        <TextInput
+          style={styles.detailInput}
+          value={r.detail}
+          onChangeText={(t) => setRule(i, { detail: t.slice(0, 120) })}
+          placeholder="A line about when it counts (optional)"
+          placeholderTextColor={C.inkDim}
+          maxLength={120}
+          multiline
+        />
+        <TouchableOpacity
+          onPress={() => setDraftCustom((list) => list.filter((_, n) => n !== i))}
+          style={styles.removeRule}>
+          <Text style={styles.removeText}>Remove</Text>
+        </TouchableOpacity>
+      </View>
+    ) : (
+      <TouchableOpacity
+        key={r.id}
+        style={styles.row}
+        activeOpacity={0.7}
+        onPress={() => claim(r)}>
+        <Text style={styles.rowEmoji}>{r.emoji}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowLabel}>{r.label}</Text>
+          {!!r.detail && <Text style={styles.rowDetail}>{r.detail}</Text>}
+          <Text style={styles.claimHint}>Tap to claim</Text>
+        </View>
+        <View style={styles.amount}>
+          <Text style={styles.amountN}>+{r.points}</Text>
+          <Text style={styles.amountUnit}>each</Text>
+        </View>
+      </TouchableOpacity>
+    );
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -152,11 +240,34 @@ export default function EarningScreen() {
             <>
               <Text style={styles.intro}>
                 {editing
-                  ? 'Set what each one is worth for your family. A change applies to everything earned from now on — nobody loses what they have already banked.'
-                  : 'These are always open to everyone. Your family sets what each is worth.'}
+                  ? 'Set what each one is worth, and add anything else your family counts. A change applies to everything earned from now on — nobody loses what they have already banked.'
+                  : 'These are always open to everyone. Your family sets what each is worth, and adds whatever else it counts.'}
               </Text>
 
               <View style={styles.card}>{EARN_RULES.map(row)}</View>
+
+              {/* ── What your family counts ───────────────────── */}
+              {(editing ? draftCustom.length > 0 : custom.length > 0) && (
+                <>
+                  <Text style={styles.oneOffLabel}>What your family counts</Text>
+                  <View style={editing ? undefined : styles.card}>
+                    {(editing ? draftCustom : custom).map(customRow)}
+                  </View>
+                </>
+              )}
+
+              {editing && (
+                draftCustom.length < MAX_CUSTOM_RULES ? (
+                  <TouchableOpacity
+                    style={styles.addRule}
+                    activeOpacity={0.8}
+                    onPress={() => setDraftCustom((l) => [...l, blankCustomRule()])}>
+                    <Text style={styles.addRuleText}>＋  Add a way to earn</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.foot}>That is as many as a family can have.</Text>
+                )
+              )}
 
               {/* ── One-off cases ─────────────────────────────── */}
               <Text style={styles.oneOffLabel}>One-off cases</Text>
@@ -205,6 +316,19 @@ const styles = StyleSheet.create({
   amountN:     { fontSize: 17, fontWeight: '800', color: C.green },
   amountUnit:  { fontSize: 10.5, color: C.inkDim, marginTop: 1 },
   input:       { minWidth: 62, textAlign: 'center', fontSize: 17, fontWeight: '800', color: C.green, backgroundColor: 'rgba(58,107,74,0.10)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10 },
+
+  claimHint:   { fontSize: 11, fontWeight: '700', color: C.accent, marginTop: 5 },
+
+  // A family's own rule, while it is being edited
+  editRule:    { backgroundColor: C.card, borderRadius: 16, padding: 12, marginBottom: 10 },
+  editTop:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  emojiInput:  { width: 44, textAlign: 'center', fontSize: 19, paddingVertical: 8, backgroundColor: 'rgba(28,26,22,0.05)', borderRadius: 10 },
+  labelInput:  { flex: 1, fontSize: 15, fontWeight: '700', color: C.ink, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: 'rgba(28,26,22,0.05)', borderRadius: 10 },
+  detailInput: { fontSize: 13, color: C.ink, lineHeight: 18, marginTop: 8, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: 'rgba(28,26,22,0.05)', borderRadius: 10, minHeight: 38 },
+  removeRule:  { alignSelf: 'flex-start', paddingTop: 10, paddingBottom: 2 },
+  removeText:  { fontSize: 12.5, fontWeight: '700', color: C.accent },
+  addRule:     { alignItems: 'center', paddingVertical: 13, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(58,107,74,0.45)', marginTop: 4 },
+  addRuleText: { fontSize: 13.5, fontWeight: '700', color: C.green },
 
   oneOffLabel: { fontSize: 11, fontWeight: '700', color: C.inkDim, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 26, marginBottom: 8, paddingHorizontal: 2 },
   oneOff:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 18, paddingVertical: 15, paddingHorizontal: 16, borderLeftWidth: 3, borderLeftColor: C.accent },

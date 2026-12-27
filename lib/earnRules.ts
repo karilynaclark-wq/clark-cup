@@ -78,3 +78,58 @@ export function rateOf(
   if (!Number.isFinite(n)) return rule.fallback;
   return Math.max(0, Math.min(1000, Math.round(n)));
 }
+
+// ── A family's own ways to earn ────────────────────────────────────
+// The four above are the same for every family. Anything else a family
+// counts -- the Clarks' Sunday call, somebody else's game night -- is
+// one of these, written on the Points & How to Earn page and stored in
+// families.earn_rules.
+//
+// Claiming one does not go through a trigger: it opens the ordinary
+// submit sheet with the name and amount filled in, so the row lands in
+// point_submissions like any other. This list is the menu, not the
+// ledger.
+
+export type CustomRule = {
+  id: string;
+  emoji: string;
+  label: string;
+  detail: string;
+  points: number;
+};
+
+// Enough to cover what a family actually does without the page turning
+// into a scroll of near-duplicates.
+export const MAX_CUSTOM_RULES = 12;
+
+export const blankCustomRule = (): CustomRule => ({
+  id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+  emoji: '⭐',
+  label: '',
+  detail: '',
+  points: 50,
+});
+
+// Reads whatever is in the column, which may have been written by an
+// older build or half-edited. A rule with no name is dropped; anything
+// else is coerced rather than discarded.
+export function normalizeCustomRules(saved: unknown): CustomRule[] {
+  if (!Array.isArray(saved)) return [];
+  const out: CustomRule[] = [];
+  for (const row of saved) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as Record<string, unknown>;
+    const label = String(r.label ?? '').trim();
+    if (!label) continue;
+    const n = Number(r.points);
+    out.push({
+      id: String(r.id ?? '').trim() || blankCustomRule().id,
+      emoji: String(r.emoji ?? '').trim() || '⭐',
+      label: label.slice(0, 40),
+      detail: String(r.detail ?? '').trim().slice(0, 120),
+      points: Number.isFinite(n) ? Math.max(0, Math.min(1000, Math.round(n))) : 50,
+    });
+    if (out.length >= MAX_CUSTOM_RULES) break;
+  }
+  return out;
+}

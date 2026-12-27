@@ -150,7 +150,10 @@ export default function PointsScreen() {
   const [asking,       setAsking]       = useState(false);  // Request, not Add
   // Sent here by the How to Earn page's one-off row: open the request
   // sheet straight away rather than making them find the button.
-  const { request } = useLocalSearchParams<{ request?: string }>();
+  // `claim` arrives with one of the family's own earn rules, so the
+  // sheet opens with its name and amount already in.
+  const { request, claim, claimPoints } =
+    useLocalSearchParams<{ request?: string; claim?: string; claimPoints?: string }>();
   const handedRequest = useRef(false);
   // A request can name someone else and can offer a choice of amounts.
   // The first amount is always the Points field, so the asker's own
@@ -262,12 +265,19 @@ export default function PointsScreen() {
   // One flow for every card. The points keep the card's name as it was
   // that day, so everywhere they show up says what the card said.
   useEffect(() => {
-    if (request && !handedRequest.current) {
+    if (handedRequest.current) return;
+    if (request) {
       handedRequest.current = true;
       setAsking(true);
       setSubmitModal(true);
+    } else if (claim) {
+      handedRequest.current = true;
+      setAsking(false);
+      setCustomName(String(claim));
+      setCustomPoints(String(Number(claimPoints) || ''));
+      setSubmitModal(true);
     }
-  }, [request]);
+  }, [request, claim, claimPoints]);
 
   const openCard = activeAdd === null ? null : quickAdds[activeAdd];
   const openQuickAdd = (i: number) => { setActiveAdd(i); setPickedUsers(new Set()); };
