@@ -133,6 +133,8 @@ export default function PointsScreen() {
   // Whichever Quick Add card is open, and who is ticked in it.
   const [activeAdd,     setActiveAdd]     = useState<number | null>(null);
   const [pickedUsers,   setPickedUsers]   = useState<Set<string>>(new Set());
+  // Whether the rest of the family is on show, or just you.
+  const [pickingOthers, setPickingOthers] = useState(false);
   const [submittingAdd, setSubmittingAdd] = useState(false);
 
   // The family's Quick Add cards: two to start with, up to four.
@@ -314,8 +316,15 @@ export default function PointsScreen() {
   }, [rates, quickAdds]);
 
   const openCard = activeAdd === null ? null : quickAdds[activeAdd];
-  const openQuickAdd = (i: number) => { setActiveAdd(i); setPickedUsers(new Set()); };
-  const closeQuickAdd = () => { setActiveAdd(null); setPickedUsers(new Set()); };
+  // Opens on you: claiming something you did is the ordinary case, and
+  // it was asking everybody to pick their own name first. The others
+  // are a tap away for the times it was somebody else too.
+  const openQuickAdd = (i: number) => {
+    setActiveAdd(i);
+    setPickedUsers(new Set(myProfile ? [myProfile.id] : []));
+    setPickingOthers(false);
+  };
+  const closeQuickAdd = () => { setActiveAdd(null); setPickedUsers(new Set()); setPickingOthers(false); };
 
   const handleQuickSubmit = async () => {
     const card = activeAdd === null ? null : quickAdds[activeAdd];
@@ -751,9 +760,22 @@ export default function PointsScreen() {
                 : <Text style={styles.modalDone}>Add +{openCard?.points ?? 0}</Text>}
             </TouchableOpacity>
           </View>
-          <Text style={styles.modalSubtitle}>Who gets {openCard?.label.toLowerCase() ?? 'these points'}?</Text>
+          <Text style={styles.modalSubtitle}>
+            {pickingOthers
+              ? `Who gets ${openCard?.label.toLowerCase() ?? 'these points'}?`
+              : `Adding ${openCard?.label.toLowerCase() ?? 'these points'} for you.`}
+          </Text>
           <ScrollView contentContainerStyle={styles.modalScroll} keyboardDismissMode="on-drag">
-            {profiles.map((p) => {
+            {!pickingOthers && (
+              <TouchableOpacity
+                style={styles.othersLink}
+                activeOpacity={0.7}
+                onPress={() => setPickingOthers(true)}>
+                <Text style={styles.othersLinkText}>Add points for someone else</Text>
+              </TouchableOpacity>
+            )}
+
+            {(pickingOthers ? profiles : profiles.filter((p) => p.id === myProfile?.id)).map((p) => {
               const selected = pickedUsers.has(p.id);
               return (
                 <TouchableOpacity key={p.id} style={[styles.personRow, selected && styles.personRowSelected]}
@@ -948,8 +970,10 @@ const styles = StyleSheet.create({
   quickAuto:   { backgroundColor: '#ece6dc', shadowOpacity: 0 },
   // The way in for anything the others do not cover, so it reads as
   // the odd one out.
-  quickAsk:    { backgroundColor: C.ink, shadowOpacity: 0 },
-  quickAskName:{ color: '#f5f0e8' },
+  // Darker than the automatic four without going to full ink: enough
+  // to read as the odd one out, not enough to shout.
+  quickAsk:    { backgroundColor: '#cfc2ac', shadowOpacity: 0 },
+  quickAskName:{ color: C.ink },
   quickEmoji:  { fontSize: 17 },
   quickName:   { fontSize: 11.5, fontWeight: '700', color: C.ink, lineHeight: 15, flexGrow: 1 },
   quickPts:    { fontSize: 13.5, fontWeight: '800', color: '#3a6b4a', marginTop: 2 },
@@ -1000,6 +1024,9 @@ const styles = StyleSheet.create({
   formLabel:      { fontSize: 11, fontWeight: '600', color: C.inkDim, marginBottom: 8, marginTop: 20, textTransform: 'uppercase', letterSpacing: 0.8 },
 
   // Person picker
+  othersLink:     { alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 2, marginBottom: 6 },
+  othersLinkText: { fontSize: 14, fontWeight: '700', color: C.accent },
+
   personRow:         { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.bg, borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 1.5, borderColor: 'transparent' },
   personRowSelected: { borderColor: C.green, backgroundColor: C.greenBg },
   personDot:         { width: 10, height: 10, borderRadius: 5 },
