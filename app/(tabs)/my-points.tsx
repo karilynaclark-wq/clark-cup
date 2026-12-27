@@ -527,40 +527,44 @@ export default function PointsScreen() {
             <Text style={styles.editLink}>Edit</Text>
           </TouchableOpacity>
         </View>
-        {/* Always open to everyone, and awarded automatically -- so
-            these are shown rather than tapped. */}
-        <View style={styles.alwaysCard}>
-          {EARN_RULES.map((r: EarnRule, i) => (
-            <View key={r.key} style={[styles.alwaysRow, i < EARN_RULES.length - 1 && styles.alwaysBorder]}>
-              <Text style={styles.alwaysEmoji}>{r.emoji}</Text>
-              <Text style={styles.alwaysLabel} numberOfLines={1}>{r.label}</Text>
-              <Text style={styles.alwaysPts}>+{rates[r.key] ?? r.fallback}</Text>
+        {/* One list. The four at the top are the same for every
+            family and the app awards them itself; the rest are the
+            family's own and are tapped to claim. Same list either way,
+            because to the person reading it they are all just ways to
+            score. */}
+        <View style={styles.earnList}>
+          {EARN_RULES.map((r: EarnRule) => (
+            <View key={r.key} style={[styles.earnRow, styles.earnBorder]}>
+              <Text style={styles.earnEmoji}>{r.emoji}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.earnName} numberOfLines={1}>{r.label}</Text>
+                <Text style={styles.earnHow}>Automatic</Text>
+              </View>
+              <Text style={styles.earnPts}>+{rates[r.key] ?? r.fallback}</Text>
             </View>
+          ))}
+
+          {quickAdds.map((q, i) => (
+            <TouchableOpacity
+              key={`q${i}`}
+              style={[styles.earnRow, i < quickAdds.length - 1 && styles.earnBorder]}
+              activeOpacity={0.7}
+              onPress={() => openQuickAdd(i)}>
+              <Text style={styles.earnEmoji}>{q.emoji}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.earnName} numberOfLines={1}>{q.label}</Text>
+                <Text style={styles.earnTap}>Tap to add</Text>
+              </View>
+              <Text style={styles.earnPts}>+{q.points}</Text>
+              <Text style={styles.earnChevron}>›</Text>
+            </TouchableOpacity>
           ))}
         </View>
 
-        <Text style={styles.oursLabel}>What your family counts</Text>
-
-        {quickAdds.length === 0 ? (
-          // Blank until the fetch lands, so a family who has cards does
-          // not see "none" flash before they arrive.
+        {quickAdds.length === 0 && (
           <Text style={styles.quickEmpty}>
-            {addsLoaded ? 'Nothing yet — tap Edit to add what your family counts.' : ' '}
+            {addsLoaded ? 'Tap Edit to add what else your family counts.' : ' '}
           </Text>
-        ) : (
-          <View style={styles.quickGrid}>
-            {quickAdds.map((q, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.quickCard}
-                activeOpacity={0.75}
-                onPress={() => openQuickAdd(i)}>
-                <Text style={styles.quickEmoji} numberOfLines={1}>{q.emoji}</Text>
-                <Text style={styles.quickName} numberOfLines={1}>{q.label}</Text>
-                <Text style={styles.quickPts}>+{q.points} each</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
         )}
       </View>
 
@@ -623,11 +627,11 @@ export default function PointsScreen() {
               These four are always open to everyone, and the app awards them
               on its own. Set what each is worth for your family.
             </Text>
-            <View style={styles.alwaysCard}>
+            <View style={styles.earnList}>
               {EARN_RULES.map((r: EarnRule, i) => (
-                <View key={r.key} style={[styles.alwaysRow, i < EARN_RULES.length - 1 && styles.alwaysBorder]}>
-                  <Text style={styles.alwaysEmoji}>{r.emoji}</Text>
-                  <Text style={styles.alwaysLabel} numberOfLines={2}>{r.label}</Text>
+                <View key={r.key} style={[styles.earnRow, i < EARN_RULES.length - 1 && styles.earnBorder]}>
+                  <Text style={styles.earnEmoji}>{r.emoji}</Text>
+                  <Text style={[styles.earnName, { flex: 1 }]} numberOfLines={2}>{r.label}</Text>
                   <TextInput
                     style={[styles.input, styles.editPtsInput]}
                     value={draftRates[r.key] ?? ''}
@@ -646,9 +650,10 @@ export default function PointsScreen() {
             </Text>
 
             <Text style={styles.editIntro}>
-              Below is what your family counts: the things you do often, so nobody
-              types them out every time. Tap one on The Cup to claim it. Tap the
-              icon to change it — any emoji works. Up to {MAX_QUICK_ADDS}.
+              Add anything else your family counts — the things you do often, so
+              nobody types them out every time. These are the ones you tap on The
+              Cup to claim. Tap an icon to change it; any emoji works. Up to
+              {MAX_QUICK_ADDS}.
             </Text>
             {draftAdds.map((q, i) => (
               <View key={i} style={styles.editRow}>
@@ -886,7 +891,6 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', color: C.inkDim, marginBottom: 10 },
 
   // Quick Add
-  quickGrid:     { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   quickHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   editLink:      { fontSize: 14, fontWeight: '600', color: C.accent },
   editIntro:     { fontSize: 13, color: C.inkMid, lineHeight: 19, marginBottom: 20 },
@@ -896,23 +900,22 @@ const styles = StyleSheet.create({
   editAddBtn:    { borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(28,26,22,0.20)', paddingVertical: 14, alignItems: 'center', marginTop: 4 },
   editAddText:   { fontSize: 15, fontWeight: '600', color: C.accent },
   editNote:    { fontSize: 12, color: C.inkMid, lineHeight: 18, marginTop: -4, marginBottom: 20 },
-  alwaysCard:  { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', marginBottom: 18 },
-  alwaysRow:   { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
-  alwaysBorder:{ borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.06)' },
-  alwaysEmoji: { fontSize: 16 },
-  alwaysLabel: { flex: 1, fontSize: 13.5, color: C.ink, fontWeight: '600' },
-  alwaysPts:   { fontSize: 14, fontWeight: '800', color: '#3a6b4a' },
-  oursLabel:   { fontSize: 11, fontWeight: '700', color: C.inkDim, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
+
+  earnList:    { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
+  earnRow:     { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 13, paddingHorizontal: 14 },
+  earnBorder:  { borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.06)' },
+  earnEmoji:   { fontSize: 18 },
+  earnName:    { fontSize: 14.5, color: C.ink, fontWeight: '700' },
+  earnHow:     { fontSize: 11, color: C.inkDim, marginTop: 2 },
+  earnTap:     { fontSize: 11, color: '#3a6b4a', fontWeight: '700', marginTop: 2 },
+  earnPts:     { fontSize: 15, fontWeight: '800', color: '#3a6b4a' },
+  earnChevron: { fontSize: 19, color: C.inkDim, marginLeft: -2 },
 
   quickEmpty:    { fontSize: 14, color: C.inkMid, paddingVertical: 8 },
   editFields:    { flex: 1, gap: 8 },
   editPtsRow:    { flexDirection: 'row', alignItems: 'center', gap: 10 },
   editPtsInput:  { width: 90 },
   editPtsSuffix: { fontSize: 14, color: C.inkMid },
-  quickCard:     { width: '48%', flexShrink: 0, backgroundColor: C.card, borderRadius: 18, padding: 16, alignItems: 'flex-start', gap: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 3 },
-  quickEmoji:    { fontSize: 22, lineHeight: 26 },
-  quickName:     { fontSize: 15, fontWeight: '600', color: C.ink },
-  quickPts:      { fontSize: 13, fontWeight: '500', color: C.green },
 
   // Request: who for, and the poll amounts
   forRow:        { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
