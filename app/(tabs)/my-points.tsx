@@ -568,7 +568,7 @@ export default function PointsScreen() {
           {earnTiles.map((t) => (
             <TouchableOpacity
               key={t.key}
-              style={[styles.quickCard, t.auto && styles.quickAuto]}
+              style={styles.quickCard}
               activeOpacity={0.75}
               onPress={() => {
                 if (t.auto) {
@@ -965,9 +965,6 @@ const styles = StyleSheet.create({
   // No line cap and a minimum height rather than a fixed one: a long
   // name wraps and the row grows, instead of being cut off.
   quickCard:   { width: '31.5%', flexShrink: 0, minHeight: 104, backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'flex-start', gap: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  // The four the app awards itself: a shade back, since there is
-  // nothing to claim on them.
-  quickAuto:   { backgroundColor: '#ece6dc', shadowOpacity: 0 },
   // The way in for anything the others do not cover, so it reads as
   // the odd one out.
   // Darker than the automatic four without going to full ink: enough
