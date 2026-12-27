@@ -554,7 +554,6 @@ export default function PointsScreen() {
             onPress={() => { setAsking(true); setSubmitModal(true); }}>
             <Text style={styles.quickEmoji} numberOfLines={1}>🙋</Text>
             <Text style={[styles.quickName, styles.quickAskName]}>Request One-Off Points</Text>
-            <Text style={[styles.quickPts, styles.quickAskPts]}>Your call</Text>
           </TouchableOpacity>
 
           {earnTiles.map((t) => (
@@ -949,9 +948,8 @@ const styles = StyleSheet.create({
   quickAuto:   { backgroundColor: '#ece6dc', shadowOpacity: 0 },
   // The way in for anything the others do not cover, so it reads as
   // the odd one out.
-  quickAsk:    { backgroundColor: '#e2dacd', shadowOpacity: 0 },
-  quickAskName:{ color: C.ink },
-  quickAskPts: { color: C.inkMid, fontSize: 11.5, fontWeight: '700' },
+  quickAsk:    { backgroundColor: C.ink, shadowOpacity: 0 },
+  quickAskName:{ color: '#f5f0e8' },
   quickEmoji:  { fontSize: 17 },
   quickName:   { fontSize: 11.5, fontWeight: '700', color: C.ink, lineHeight: 15, flexGrow: 1 },
   quickPts:    { fontSize: 13.5, fontWeight: '800', color: '#3a6b4a', marginTop: 2 },
