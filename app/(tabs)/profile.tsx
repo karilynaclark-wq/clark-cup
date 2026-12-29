@@ -71,6 +71,7 @@ export default function ProfileScreen() {
     { key: 'photo',  label: 'Photo contest',   detail: 'Submit and vote deadline reminders' },
     { key: 'question', label: 'Weekly question', detail: 'A family memory to share, on Wednesdays' },
     { key: 'ranks',  label: 'Standings',       detail: 'When someone climbs past someone else' },
+    { key: 'side_quest', label: 'Side Quests',   detail: 'The monthly dare, on the 1st' },
   ];
   const notify = (profile as any)?.notify ?? {};
   const setNotify = async (key: string, on: boolean) => {

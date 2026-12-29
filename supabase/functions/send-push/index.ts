@@ -13,6 +13,7 @@
 //   weekly_question — Wednesdays 5pm, in each person's own time zone
 //   photo_award  — Wednesdays: the family's prize to the most-hearted photo
 //   requests     — every 10 min: announce new point requests, approve stale ones
+//   side_quest   — monthly:   one odd thing to go and do, first to do it wins
 //   ranks        — every 5 min:  announce anyone who climbed past someone
 //                  on the leaderboard, whatever moved the points
 //
@@ -23,6 +24,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
 import { householdOf, weeklyAsk } from '../_shared/weeklyAsk.ts';
 import { callOf, nextCall } from '../_shared/familyCall.ts';
+import { SIDE_QUESTS, QUEST_POINTS, questTitle } from '../_shared/sideQuests.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const CHICAGO = 'America/Chicago';
@@ -957,6 +959,94 @@ Deno.serve(async (req) => {
       );
     }
     return Response.json({ job, asked: due.length, ...result });
+  }
+
+  // ── Side Quests ───────────────────────────────────────────────────
+  // Once a month each family is handed one odd thing to go and do, and
+  // the first one to do it takes the points. Runs on the 1st.
+  //
+  // A quest nobody managed is stood down first, so there is always room
+  // for the new one; the unique index allows a family only one open
+  // quest at a time, which is also what keeps this job from drawing
+  // twice if it is ever run twice in a day.
+  if (job === 'side_quest') {
+    // Anything still open from last month had its chance.
+    await supabase.from('side_quests')
+      .update({ expired_at: new Date().toISOString() })
+      .is('winner_id', null).is('expired_at', null)
+      .lt('started_at', new Date(Date.now() - 20 * 86400 * 1000).toISOString());
+
+    // Families with somebody in them to ask.
+    const families = [...new Set(everyone.map((r) => r.familyId).filter(Boolean))] as string[];
+
+    // What each family has been set lately, so a quest does not come
+    // round again while they still remember it.
+    const { data: past } = await supabase
+      .from('side_quests').select('family_id, quest_key, started_at')
+      .order('started_at', { ascending: false });
+
+    // A family that still has one open is left alone.
+    const { data: openNow } = await supabase
+      .from('side_quests').select('family_id')
+      .is('winner_id', null).is('expired_at', null);
+    const busy = new Set((openNow ?? []).map((q: any) => q.family_id));
+
+    const drawn: string[] = [];
+    for (const familyId of families) {
+      if (busy.has(familyId)) continue;
+
+      const recent = (past ?? [])
+        .filter((q: any) => q.family_id === familyId)
+        .slice(0, 6).map((q: any) => q.quest_key);
+
+      // Vote quests need the voting half, which does not exist yet.
+      const eligible = SIDE_QUESTS.filter(
+        (q) => (q.mode ?? 'first') === 'first' && !recent.includes(q.key),
+      );
+      // Everything has come round recently: allow repeats rather than
+      // skip a family's month.
+      const pool = eligible.length > 0
+        ? eligible
+        : SIDE_QUESTS.filter((q) => (q.mode ?? 'first') === 'first');
+      if (pool.length === 0) continue;
+
+      const quest  = pool[Math.floor(Math.random() * pool.length)];
+      const detail = quest.pick?.length
+        ? quest.pick[Math.floor(Math.random() * quest.pick.length)]
+        : null;
+      const title  = questTitle(quest.title, detail);
+
+      const { data: row, error } = await supabase.from('side_quests').insert({
+        family_id: familyId,
+        quest_key: quest.key,
+        detail,
+        title,
+        blurb: quest.blurb,
+        emoji: quest.emoji,
+        points: QUEST_POINTS,
+      }).select('id').maybeSingle();
+      // A unique-index collision means somebody else got there first.
+      if (error || !row) continue;
+
+      const audience = wants('side_quest').filter((r) => r.familyId === familyId);
+      await notifyEach(
+        audience,
+        () => ({
+          title: `${quest.emoji} Side Quest: ${title}`,
+          body: `${quest.blurb} First one to do it takes ${QUEST_POINTS} points.`,
+        }),
+        { label: 'See the quest', url: OPEN('home') },
+      );
+      await logActivity(
+        supabase, [familyId], job, row.id,
+        `${quest.emoji} Side Quest: ${title}`,
+        `${quest.blurb} First one to do it takes ${QUEST_POINTS} points.`,
+      );
+      drawn.push(familyId);
+    }
+
+    if (drawn.length === 0) return Response.json({ skipped: 'every family already has one' });
+    return Response.json({ job, drawn: drawn.length });
   }
 
   return Response.json({ error: `unknown job: ${job}` }, { status: 400 });

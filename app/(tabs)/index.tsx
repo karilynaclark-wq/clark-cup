@@ -38,6 +38,17 @@ const C = {
   greenBg:     'rgba(58,107,74,0.08)',
 };
 
+type SideQuest = {
+  id: string;
+  emoji: string;
+  title: string;
+  blurb: string;
+  points: number;
+  winner_id: string | null;
+  claimed_at: string | null;
+  profiles: { username: string } | null;
+};
+
 type UpcomingEvent = {
   id: string;
   event_date: string;                      // ISO date, start
@@ -197,6 +208,14 @@ export default function HomeScreen() {
   const [newEventIcon,     setNewEventIcon]     = useState('✈️');
   const [savingEvent,      setSavingEvent]      = useState(false);
 
+  // The month's Side Quest, if one is open. Null the rest of the time,
+  // and the card simply isn't there.
+  const [quest, setQuest] = useState<SideQuest | null>(null);
+  // What this family pays for an event, so the badge on + Add is not a
+  // promise of ten points when they have set it to five.
+  const [eventRate, setEventRate] = useState(10);
+  const [claiming, setClaiming] = useState(false);
+
   const fetchData = useCallback(async () => {
     const [
       { data: activity },
@@ -207,6 +226,8 @@ export default function HomeScreen() {
       { data: photoEntries },
       { data: allRequests },
       { data: notified },
+      { data: famRates },
+      { data: questRows },
     ] = await Promise.all([
       supabase
         .from('point_submissions')
@@ -255,7 +276,27 @@ export default function HomeScreen() {
         .select('id, created_at, title, body, kind')
         .order('created_at', { ascending: false })
         .limit(20),
+      // The open Side Quest, plus the one just claimed so the family gets
+      // to see who took it before it disappears.
+      supabase
+        .from('families')
+        .select('point_values')
+        .eq('id', profile?.family_id ?? '')
+        .maybeSingle(),
+      supabase
+        .from('side_quests')
+        .select('id, emoji, title, blurb, points, winner_id, claimed_at, profiles:winner_id(username)')
+        .is('expired_at', null)
+        .order('started_at', { ascending: false })
+        .limit(1),
     ]);
+
+    setQuest(((questRows ?? [])[0] as any) ?? null);
+
+    // Mirrors point_value() in the database: a blank or nonsense setting
+    // falls back to the built-in rate rather than showing zero.
+    const rawRate = (famRates as any)?.point_values?.event;
+    setEventRate(/^[0-9]+$/.test(String(rawRate ?? '').trim()) ? Number(rawRate) : 10);
 
     // Merge every source into one list, newest first. All of these are
     // already scoped to your family by row level security.
@@ -448,6 +489,35 @@ export default function HomeScreen() {
   // so nothing is awarded here.
   // choice is the amount picked on a poll, and null on a plain yes/no
   // or on any decline.
+  // First past the post. The WHERE clause is the race: two people tapping
+  // at the same moment both send this, and the second one updates nothing
+  // because winner_id is no longer null. The points are awarded by the
+  // database off the back of the update, so a claim cannot happen without
+  // paying out and cannot pay twice.
+  const claimQuest = async () => {
+    if (!quest || !profile?.id || claiming) return;
+    setClaiming(true);
+    const { data, error } = await supabase
+      .from('side_quests')
+      .update({ winner_id: profile.id, claimed_at: new Date().toISOString() })
+      .eq('id', quest.id)
+      .is('winner_id', null)
+      .select('id')
+      .maybeSingle();
+    setClaiming(false);
+    if (error) {
+      Alert.alert('Could not claim it', error.message);
+      return;
+    }
+    if (!data) {
+      Alert.alert('Just missed it', 'Somebody in the family claimed this one first.');
+      await fetchData();
+      return;
+    }
+    Alert.alert('Side Quest claimed', `${quest.points} points are yours. Tell everyone what you did.`);
+    await fetchData();
+  };
+
   const voteOnRequest = async (id: string, approve: boolean, choice?: number) => {
     if (!profile) return;
     const { error } = await supabase
@@ -534,7 +604,7 @@ export default function HomeScreen() {
             <Text style={styles.sectionLabel}>Coming up</Text>
             <TouchableOpacity style={styles.addBtn} onPress={() => { setNewEventFor(defaultEventFor()); setAddEventModal(true); }}>
               <Text style={styles.addBtnText}>+ Add</Text>
-              <View style={styles.addPts}><Text style={styles.addPtsText}>+10</Text></View>
+              <View style={styles.addPts}><Text style={styles.addPtsText}>+{eventRate}</Text></View>
             </TouchableOpacity>
           </View>
 
@@ -605,6 +675,42 @@ export default function HomeScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        {/* ── SIDE QUEST ─────────────────────────────────── */}
+        {quest && (
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Side Quest</Text>
+            <View style={styles.questCard}>
+              <View style={styles.questTop}>
+                <Text style={styles.questEmoji}>{quest.emoji}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.questTitle}>{quest.title}</Text>
+                  <Text style={styles.questBlurb}>{quest.blurb}</Text>
+                </View>
+              </View>
+
+              {quest.winner_id ? (
+                <View style={styles.questDone}>
+                  <Text style={styles.questDoneText}>
+                    {quest.winner_id === profile?.id
+                      ? `You took it — ${quest.points} points.`
+                      : `${quest.profiles?.username ?? 'Someone'} got there first — ${quest.points} points.`}
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.questBtn, claiming && { opacity: 0.5 }]}
+                  onPress={claimQuest}
+                  disabled={claiming}
+                  activeOpacity={0.85}>
+                  <Text style={styles.questBtnText}>
+                    {claiming ? 'Claiming…' : `I did it — claim ${quest.points}`}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        )}
 
         {/* ── PENDING POINTS ─────────────────────────────── */}
         {pending.length > 0 && (
@@ -898,6 +1004,18 @@ const styles = StyleSheet.create({
   // A plain white panel that rows sit inside.
   card:          { backgroundColor: C.card, borderRadius: 20, overflow: 'hidden' },
   rowBorder:     { borderBottomWidth: 1, borderBottomColor: 'rgba(28,26,22,0.07)' },
+
+  // Side Quest. Deep green, because it is the one thing on this screen
+  // that is a dare rather than a record.
+  questCard:     { backgroundColor: C.green, borderRadius: 20, padding: 18, gap: 14 },
+  questTop:      { flexDirection: 'row', gap: 13, alignItems: 'flex-start' },
+  questEmoji:    { fontSize: 28, lineHeight: 34 },
+  questTitle:    { fontSize: 17, fontWeight: '700', color: '#fff', letterSpacing: -0.2, marginBottom: 4 },
+  questBlurb:    { fontSize: 13.5, lineHeight: 19, color: 'rgba(255,255,255,0.78)' },
+  questBtn:      { backgroundColor: '#fff', borderRadius: 99, paddingVertical: 13, alignItems: 'center' },
+  questBtnText:  { fontSize: 15, fontWeight: '700', color: C.green, letterSpacing: -0.1 },
+  questDone:     { backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14 },
+  questDoneText: { fontSize: 14, fontWeight: '600', color: '#fff', textAlign: 'center' },
 
   // Coming up
   evRow:         { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16 },
