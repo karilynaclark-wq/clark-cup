@@ -24,6 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { householdOf, weeklyAsk } from '@/supabase/functions/_shared/weeklyAsk';
 import HintCard from '@/components/HintCard';
 import MemoryPhotos, { type MemoryPhoto } from '@/components/MemoryPhotos';
+import EditMemory, { type EditableMemory } from '@/components/EditMemory';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 
@@ -51,6 +52,10 @@ type Memory = {
   family_id: string;
   memory_photos?: MemoryPhoto[];
   profiles?: { username: string } | null;
+  // Set once somebody has corrected this entry, whoever first wrote it.
+  edited_by: string | null;
+  edited_at: string | null;
+  editor?: { username: string } | null;
 };
 
 type Shot = {
@@ -135,6 +140,7 @@ export default function Memories() {
   const [asking,   setAsking]   = useState(false);
   const [turns,    setTurns]    = useState<Turn[]>([]);
   const [featured, setFeatured] = useState<Memory | null>(null);
+  const [editing, setEditing] = useState<EditableMemory | null>(null);
   // A few older contest photos, re-picked each day.
   const [shots, setShots] = useState<Shot[]>([]);
   const [people,   setPeople]   = useState<{ name: string; n: number }[]>([]);
@@ -161,7 +167,7 @@ export default function Memories() {
 
     const [{ data: mems }, { data: shotRows }, { data: fam }, { data: members }] = await Promise.all([
       supabase.from('memories')
-        .select('id, body, happened_on, happened_text, people, source, created_by, created_at, family_id, memory_photos(id, url, kind, created_by), profiles:created_by(username)')
+        .select('id, body, happened_on, happened_text, people, source, created_by, created_at, family_id, edited_by, edited_at, memory_photos(id, url, kind, created_by), profiles:created_by(username), editor:profiles!edited_by(username)')
         .order('created_at', { ascending: false }),
       supabase.from('photo_entries')
         .select('id, photo_url, caption, kind, week_start, profiles(username)')
@@ -434,6 +440,18 @@ export default function Memories() {
                   onChanged={fetchData}
                 />
               )}
+              {/* Reading a date out of a sentence is the part that gets
+                  it wrong, and this is the moment somebody notices. */}
+              {t.role === 'app' && t.memoryId && (
+                <TouchableOpacity
+                  onPress={() => {
+                    const m = memories.find((x) => x.id === t.memoryId);
+                    if (m) setEditing(m);
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.turnEdit}>Fix the wording or the date</Text>
+                </TouchableOpacity>
+              )}
             </View>
           ))}
 
@@ -501,6 +519,11 @@ export default function Memories() {
                   {whenLabel(featured) || 'date unknown'}
                   {featured.people.length > 0 && ` · ${featured.people.join(', ')}`}
                 </Text>
+                {!!featured.edited_by && (
+                  <Text style={styles.featuredEdited}>
+                    Corrected by {featured.editor?.username ?? 'someone in the family'}
+                  </Text>
+                )}
                 {profile && (
                   <MemoryPhotos
                     memoryId={featured.id}
@@ -510,11 +533,18 @@ export default function Memories() {
                     onChanged={fetchData}
                   />
                 )}
-                {featured.created_by === profile?.id && (
-                  <TouchableOpacity onPress={() => remove(featured)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={styles.featuredX}>Remove this memory</Text>
+                <View style={styles.featuredTools}>
+                  {/* Anybody in the family may fix the record. Only the
+                      person who wrote an entry may take it away. */}
+                  <TouchableOpacity onPress={() => setEditing(featured)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={styles.featuredEdit}>Edit this memory</Text>
                   </TouchableOpacity>
-                )}
+                  {featured.created_by === profile?.id && (
+                    <TouchableOpacity onPress={() => remove(featured)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <Text style={styles.featuredX}>Remove</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </>
             ) : (
               <Text style={styles.emptyNote}>
@@ -559,6 +589,12 @@ export default function Memories() {
         </ScrollView>
 
       </KeyboardAvoidingView>
+
+      <EditMemory
+        memory={editing}
+        onClose={() => setEditing(null)}
+        onSaved={fetchData}
+      />
     </SafeAreaView>
   );
 }
@@ -605,7 +641,11 @@ const styles = StyleSheet.create({
   subLabelGap:  { marginTop: 18 },
   featuredBody: { fontSize: 15, color: C.ink, lineHeight: 22 },
   featuredMeta: { fontSize: 12, color: C.inkMid, marginTop: 8 },
-  featuredX:    { fontSize: 12, color: C.inkDim, marginTop: 12 },
+  featuredX:    { fontSize: 12, color: C.inkDim },
+  featuredTools:  { flexDirection: 'row', gap: 16, marginTop: 12 },
+  featuredEdit:   { fontSize: 12, fontWeight: '700', color: C.green },
+  turnEdit:       { fontSize: 12, fontWeight: '700', color: C.green, marginTop: 10 },
+  featuredEdited: { fontSize: 11, color: C.inkDim, marginTop: 4, fontStyle: 'italic' },
   emptyNote:    { fontSize: 13, color: C.inkMid, lineHeight: 19 },
 
   peopleRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },

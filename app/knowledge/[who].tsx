@@ -20,6 +20,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import MemoryPhotos, { type MemoryPhoto } from '@/components/MemoryPhotos';
+import EditMemory, { type EditableMemory } from '@/components/EditMemory';
 
 const C = {
   bg:     '#f5f0e8',
@@ -45,6 +46,10 @@ type Entry = {
   event_id: string | null;
   family_id: string;
   memory_photos?: MemoryPhoto[];
+  // Set once somebody has corrected this entry, whoever first wrote it.
+  edited_by: string | null;
+  edited_at: string | null;
+  editor?: { username: string } | null;
 };
 
 // The page can also be opened for the whole record rather than one
@@ -102,6 +107,7 @@ export default function KnowledgePerson() {
   const [draft,   setDraft]   = useState('');
   const [busy,    setBusy]    = useState(false);
   const [note,    setNote]    = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditableMemory | null>(null);
   const scroller = useRef<ScrollView>(null);
   const input = useRef<TextInput>(null);
 
@@ -117,7 +123,7 @@ export default function KnowledgePerson() {
     const all = person === EVERYONE;
     let q = supabase
       .from('memories')
-      .select('id, body, happened_on, happened_text, people, created_by, kind, event_id, family_id, memory_photos(id, url, kind, created_by)')
+      .select('id, body, happened_on, happened_text, people, created_by, kind, event_id, family_id, edited_by, edited_at, memory_photos(id, url, kind, created_by), editor:profiles!edited_by(username)')
       .order('happened_on', { ascending: true, nullsFirst: false });
     if (!all) q = q.contains('people', [person]);
     const { data } = await q;
@@ -191,6 +197,11 @@ export default function KnowledgePerson() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowBody}>{en.body}</Text>
                 {!!whenLabel(en) && <Text style={styles.rowWhen}>{whenLabel(en)}</Text>}
+                {!!en.edited_by && (
+                  <Text style={styles.rowEdited}>
+                    Corrected by {en.editor?.username ?? 'someone in the family'}
+                  </Text>
+                )}
                 {en.event_id ? (
                   // A trip keeps its photos on its own page, where they
                   // are shown big and all together.
@@ -212,14 +223,24 @@ export default function KnowledgePerson() {
                   />
                 )}
               </View>
-              {en.created_by === profile?.id && (
+              <View style={styles.rowTools}>
+                {/* Anybody in the family may fix the record. Only the
+                    person who wrote an entry may take it away. */}
                 <TouchableOpacity
-                  onPress={() => remove(en)}
+                  onPress={() => setEditing(en)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityLabel="Remove this">
-                  <Text style={styles.rowX}>✕</Text>
+                  accessibilityLabel="Correct this entry">
+                  <Text style={styles.rowEdit}>Edit</Text>
                 </TouchableOpacity>
-              )}
+                {en.created_by === profile?.id && (
+                  <TouchableOpacity
+                    onPress={() => remove(en)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityLabel="Remove this">
+                    <Text style={styles.rowX}>✕</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           );
         })}
@@ -298,6 +319,12 @@ export default function KnowledgePerson() {
           {undated.map(render)}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <EditMemory
+        memory={editing}
+        onClose={() => setEditing(null)}
+        onSaved={fetchData}
+      />
     </SafeAreaView>
   );
 }
@@ -333,4 +360,7 @@ const styles = StyleSheet.create({
   photoBtn:    { alignSelf: 'flex-start', marginTop: 8, backgroundColor: 'rgba(58,107,74,0.10)', borderRadius: 13, paddingVertical: 5, paddingHorizontal: 11 },
   photoBtnText:{ fontSize: 12, fontWeight: '700', color: '#3a6b4a' },
   rowX:      { fontSize: 14, color: C.inkDim, paddingTop: 2 },
+  rowTools:  { alignItems: 'flex-end', gap: 10 },
+  rowEdit:   { fontSize: 12, fontWeight: '700', color: C.green },
+  rowEdited: { fontSize: 11, color: C.inkDim, marginTop: 3, fontStyle: 'italic' },
 });
