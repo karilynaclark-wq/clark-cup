@@ -7,12 +7,10 @@
 
 import React, { useRef, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, Modal, ActivityIndicator, Alert,
+  View, Text, Image, TouchableOpacity, StyleSheet, Modal, ActivityIndicator, Alert,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { pickAndUploadPhotos, removeMemoryPhoto } from '@/lib/memoryPhotos';
-
-import { Image } from 'expo-image';
 
 export type MemoryPhoto = {
   id: string;
@@ -92,13 +90,7 @@ export default function MemoryPhotos({
             {p.kind === 'video' ? (
               <View style={[styles.thumb, styles.video]}><Text style={styles.play}>▶︎</Text></View>
             ) : (
-              <Image
-                source={{ uri: p.thumb_url ?? p.url }}
-                style={styles.thumb}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                transition={100}
-              />
+              <Image source={{ uri: p.thumb_url ?? p.url }} style={styles.thumb} resizeMode="cover" />
             )}
           </TouchableOpacity>
         ))}
@@ -117,16 +109,7 @@ export default function MemoryPhotos({
           <TouchableOpacity style={styles.close} onPress={() => setViewing(null)} hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}>
             <Text style={styles.closeText}>✕</Text>
           </TouchableOpacity>
-          {!!viewing && (
-            <Image
-              source={{ uri: viewing.url }}
-              placeholder={viewing.thumb_url ? { uri: viewing.thumb_url } : undefined}
-              style={styles.full}
-              contentFit="contain"
-              cachePolicy="memory-disk"
-              transition={120}
-            />
-          )}
+          {!!viewing && <Image source={{ uri: viewing.url }} style={styles.full} resizeMode="contain" />}
           {viewing?.created_by === profileId && (
             <TouchableOpacity onPress={() => viewing && remove(viewing)} style={styles.removeBtn}>
               <Text style={styles.removeText}>Remove this photo</Text>

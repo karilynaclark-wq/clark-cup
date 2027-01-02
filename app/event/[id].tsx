@@ -14,7 +14,6 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert,
   ActivityIndicator, RefreshControl, Dimensions, Modal,
 } from 'react-native';
-import { Image as ExpoImage } from 'expo-image';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -230,13 +229,7 @@ export default function EventPage() {
               {p.kind === 'video' ? (
                 <View style={[styles.tile, styles.videoTile]}><Text style={styles.play}>▶︎</Text></View>
               ) : (
-                <ExpoImage
-                  source={{ uri: p.thumb_url ?? p.url }}
-                  style={styles.tile}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  transition={100}
-                />
+                <Image source={{ uri: p.thumb_url ?? p.url }} style={styles.tile} resizeMode="cover" />
               )}
             </TouchableOpacity>
           ))}
@@ -266,14 +259,7 @@ export default function EventPage() {
                 <Text style={styles.viewerHint}>Tap to play</Text>
               </TouchableOpacity>
             ) : (
-              <ExpoImage
-                source={{ uri: viewing.url }}
-                placeholder={viewing.thumb_url ? { uri: viewing.thumb_url } : undefined}
-                style={styles.viewerImg}
-                contentFit="contain"
-                cachePolicy="memory-disk"
-                transition={120}
-              />
+              <Image source={{ uri: viewing.url }} style={styles.viewerImg} resizeMode="contain" />
             )}
             <Text style={styles.viewerWho}>
               Added by {viewing.profiles?.username ?? 'someone'}

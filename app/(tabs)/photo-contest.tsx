@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Image,
   Alert,
   ActivityIndicator,
   RefreshControl,
@@ -16,14 +17,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
-import { Image as ExpoImage } from 'expo-image';
 import NaturalImage from '@/components/NaturalImage';
 import HintCard from '@/components/HintCard';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { uploadPhoto, uploadVideo, versioned } from '@/lib/images';
+import { uploadPhoto, uploadVideo, versioned, PICKER_QUALITY } from '@/lib/images';
 
 const C = {
   bg:       '#f5f0e8',
@@ -166,7 +166,7 @@ export default function PhotoContestScreen() {
       // No forced crop: a photo keeps its own shape, so a portrait shot
       // fills the screen in the viewer. The feed card stays square and
       // centre-crops it, so the grid is unchanged.
-      allowsEditing: false, quality: 0.7,
+      allowsEditing: false, quality: PICKER_QUALITY,
     });
     if (picked.canceled) return;
 
@@ -518,14 +518,7 @@ export default function PhotoContestScreen() {
                     <Text style={styles.videoLabel}>Tap to play</Text>
                   </TouchableOpacity>
                 ) : (
-                  <ExpoImage
-                    source={{ uri: viewing.photo_url }}
-                    placeholder={viewing.thumb_url ? { uri: viewing.thumb_url } : undefined}
-                    style={styles.viewerPhoto}
-                    contentFit="contain"
-                    cachePolicy="memory-disk"
-                    transition={120}
-                  />
+                  <Image source={{ uri: viewing.photo_url }} style={styles.viewerPhoto} resizeMode="contain" />
                 )}
 
                 <View style={styles.viewerFooter}>

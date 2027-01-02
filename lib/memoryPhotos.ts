@@ -9,11 +9,11 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
 import { supabase } from './supabase';
-import { uploadPhoto, uploadVideo } from './images';
+import { uploadPhoto, uploadVideo, PICKER_QUALITY } from './images';
 
-// The picker's own compression. The real sizing happens in lib/images
-// on the way out -- this only keeps the intermediate file sensible.
-export const PHOTO_QUALITY = 0.8;
+// The picker re-encodes as it hands the file over, and without a native
+// build that is the only compression available. See lib/images.
+export const PHOTO_QUALITY = PICKER_QUALITY;
 
 export type UploadOutcome = {
   canceled: boolean;
