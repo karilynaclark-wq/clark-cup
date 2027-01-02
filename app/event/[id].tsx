@@ -14,6 +14,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert,
   ActivityIndicator, RefreshControl, Dimensions, Modal,
 } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -49,6 +50,8 @@ type Ev = {
 type Photo = {
   id: string;
   url: string;
+  // The 400px copy. Null for photos added before thumbnails existed.
+  thumb_url: string | null;
   kind: 'image' | 'video';
   created_by: string | null;
   profiles?: { username: string } | null;
@@ -98,7 +101,7 @@ export default function EventPage() {
     if (mem) {
       const { data: ps } = await supabase
         .from('memory_photos')
-        .select('id, url, kind, created_by, profiles:created_by(username)')
+        .select('id, url, thumb_url, kind, created_by, profiles:created_by(username)')
         .eq('memory_id', (mem as any).id)
         .order('created_at', { ascending: true });
       setPhotos((ps ?? []) as any);
@@ -227,7 +230,13 @@ export default function EventPage() {
               {p.kind === 'video' ? (
                 <View style={[styles.tile, styles.videoTile]}><Text style={styles.play}>▶︎</Text></View>
               ) : (
-                <Image source={{ uri: p.url }} style={styles.tile} resizeMode="cover" />
+                <ExpoImage
+                  source={{ uri: p.thumb_url ?? p.url }}
+                  style={styles.tile}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={100}
+                />
               )}
             </TouchableOpacity>
           ))}
@@ -257,7 +266,14 @@ export default function EventPage() {
                 <Text style={styles.viewerHint}>Tap to play</Text>
               </TouchableOpacity>
             ) : (
-              <Image source={{ uri: viewing.url }} style={styles.viewerImg} resizeMode="contain" />
+              <ExpoImage
+                source={{ uri: viewing.url }}
+                placeholder={viewing.thumb_url ? { uri: viewing.thumb_url } : undefined}
+                style={styles.viewerImg}
+                contentFit="contain"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
             )}
             <Text style={styles.viewerWho}>
               Added by {viewing.profiles?.username ?? 'someone'}

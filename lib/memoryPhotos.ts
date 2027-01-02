@@ -9,9 +9,11 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
 import { supabase } from './supabase';
+import { uploadPhoto, uploadVideo } from './images';
 
-// Enough for a phone screen without sending five megabytes a photo.
-export const PHOTO_QUALITY = 0.4;
+// The picker's own compression. The real sizing happens in lib/images
+// on the way out -- this only keeps the intermediate file sensible.
+export const PHOTO_QUALITY = 0.8;
 
 export type UploadOutcome = {
   canceled: boolean;
@@ -60,21 +62,25 @@ export async function pickAndUploadPhotos(opts: {
 
     const attempt = async () => {
       const isVideo = asset.type === 'video';
-      const ext = (asset.uri.split('.').pop() ?? (isVideo ? 'mov' : 'jpg')).toLowerCase();
-      const path = `${folder}/${profileId}-${stamp}-${i}.${ext}`;
-      const bytes = await (await fetch(asset.uri)).arrayBuffer();
-      const { error: upErr } = await supabase.storage.from('photos').upload(path, bytes, {
-        contentType: isVideo
-          ? `video/${ext === 'mov' ? 'quicktime' : ext}`
-          : `image/${ext === 'jpg' ? 'jpeg' : ext}`,
-        upsert: true,
-      });
-      if (upErr) throw upErr;
-      const url = supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
+      const ext = (asset.uri.split('.').pop() ?? 'mov').toLowerCase();
+      // Each file gets its own path, so these are never replaced and the
+      // long cache header needs no version marker.
+      let url: string;
+      let thumbUrl: string | null = null;
+      if (isVideo) {
+        const path = `${folder}/${profileId}-${stamp}-${i}.${ext}`;
+        url = await uploadVideo(asset.uri, path, `video/${ext === 'mov' ? 'quicktime' : ext}`);
+      } else {
+        const path = `${folder}/${profileId}-${stamp}-${i}.jpg`;
+        const up = await uploadPhoto(asset.uri, path);
+        url = up.url;
+        thumbUrl = up.thumbUrl;
+      }
       const { error } = await supabase.from('memory_photos').insert({
         memory_id: id,
         family_id: familyId,
         url,
+        thumb_url: thumbUrl,
         kind: isVideo ? 'video' : 'image',
         created_by: profileId,
       });

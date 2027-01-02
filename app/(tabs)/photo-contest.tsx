@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Image,
   Alert,
   ActivityIndicator,
   RefreshControl,
@@ -17,12 +16,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
+import { Image as ExpoImage } from 'expo-image';
 import NaturalImage from '@/components/NaturalImage';
 import HintCard from '@/components/HintCard';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
+import { uploadPhoto, uploadVideo, versioned } from '@/lib/images';
 
 const C = {
   bg:       '#f5f0e8',
@@ -50,11 +51,20 @@ type Entry = {
   profile_id: string;
   week_start: string;
   photo_url: string;
+  // The 400px copy. Null for anything posted before thumbnails existed,
+  // in which case the list falls back to the full photo.
+  thumb_url: string | null;
   kind: 'image' | 'video';
   caption: string | null;
   profiles?: { username: string } | null;
 };
 type Vote = { entry_id: string; voter_id: string; profiles?: { username: string } | null };
+
+// How many weeks of photos to hold at once. This screen used to fetch
+// every entry ever posted and render all of them at full size, so
+// opening the tab pulled the family's whole album down the wire. Five
+// weeks is a month of looking back; older ones load when asked for.
+const WEEKS_AT_A_TIME = 5;
 
 // A contest week is named for the Monday its submissions are due, so the
 // live week is the upcoming Monday (or today, if today is Monday). Voting
@@ -100,25 +110,48 @@ export default function PhotoContestScreen() {
   // close button lands under the status bar, where iOS eats the taps.
   // Read the insets here, where the provider is in scope, and pad by hand.
   const insets = useSafeAreaInsets();
+  // How far back we are currently showing. Raised by "See older weeks".
+  const [weeksBack, setWeeksBack] = useState(WEEKS_AT_A_TIME);
+  // Whether there is anything older still to come.
+  const [more, setMore] = useState(false);
 
   const thisWeek = contestWeek(new Date());
 
+  // The oldest week currently loaded. Weeks are Mondays, so stepping
+  // back seven days at a time lands on one every time.
+  const cutoffWeek = (() => {
+    const [y, m, d] = thisWeek.split('-').map(Number);
+    const back = new Date(y, m - 1, d);
+    back.setDate(back.getDate() - weeksBack * 7);
+    return `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, '0')}-${String(back.getDate()).padStart(2, '0')}`;
+  })();
+
   const fetchData = useCallback(async () => {
-    const [{ data: e }, { data: v }] = await Promise.all([
+    const [{ data: e }, { data: v }, { count: older }] = await Promise.all([
       supabase
         .from('photo_entries')
-        .select('id, profile_id, week_start, photo_url, kind, caption, profiles(username)')
+        .select('id, profile_id, week_start, photo_url, thumb_url, kind, caption, profiles(username)')
         .eq('hidden', false)
+        // Only the recent weeks. Everything ever posted used to come
+        // down here, and every one of them was then rendered full size.
+        .gte('week_start', cutoffWeek)
         .order('week_start', { ascending: false })
         .order('created_at', { ascending: true }),
       supabase
         .from('photo_votes')
         .select('entry_id, voter_id, profiles!voter_id(username)'),
+      // Is there anything behind the cutoff? A count costs no rows.
+      supabase
+        .from('photo_entries')
+        .select('id', { count: 'exact', head: true })
+        .eq('hidden', false)
+        .lt('week_start', cutoffWeek),
     ]);
     if (e) setEntries(e as unknown as Entry[]);
     if (v) setVotes(v as unknown as Vote[]);
+    setMore((older ?? 0) > 0);
     setLoading(false);
-  }, []);
+  }, [cutoffWeek]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -170,21 +203,30 @@ export default function PhotoContestScreen() {
     setUploading(true);
     try {
       const ext = (asset.uri.split('.').pop() ?? (isVideo ? 'mov' : 'jpg')).toLowerCase();
-      const path = `contest/${profile!.id}-${thisWeek}.${ext}`;
-      const bytes = await (await fetch(asset.uri)).arrayBuffer();
-      const contentType = isVideo
-        ? `video/${ext === 'mov' ? 'quicktime' : ext}`
-        : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-      const { error: upErr } = await supabase.storage
-        .from('photos').upload(path, bytes, { contentType, upsert: true });
-      if (upErr) throw upErr;
-      const url = supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
+      // Everyone writes to the same path each week, so replacing an
+      // entry has to change the URL or a year-long cache would keep
+      // showing the old one.
+      let url: string;
+      let thumbUrl: string | null = null;
+      if (isVideo) {
+        const path = `contest/${profile!.id}-${thisWeek}.${ext}`;
+        url = versioned(await uploadVideo(
+          asset.uri, path, `video/${ext === 'mov' ? 'quicktime' : ext}`));
+      } else {
+        // Always .jpg: the photo is re-encoded on the way out, whatever
+        // the camera called it.
+        const path = `contest/${profile!.id}-${thisWeek}.jpg`;
+        const up = await uploadPhoto(asset.uri, path);
+        url = versioned(up.url);
+        thumbUrl = up.thumbUrl ? versioned(up.thumbUrl) : null;
+      }
 
       const { error } = await supabase.from('photo_entries').insert({
         family_id: profile!.family_id,
         profile_id: profile!.id,
         week_start: thisWeek,
         photo_url: url,
+        thumb_url: thumbUrl,
         kind: isVideo ? 'video' : 'image',
         caption: caption || null,
       });
@@ -389,7 +431,7 @@ export default function PhotoContestScreen() {
                             <Text style={styles.videoLabel}>Video</Text>
                           </View>
                         ) : (
-                          <NaturalImage uri={entry.photo_url} />
+                          <NaturalImage uri={entry.thumb_url ?? entry.photo_url} thumb={entry.thumb_url} />
                         )}
                       </TouchableOpacity>
                       <View style={styles.cardFooter}>
@@ -431,6 +473,17 @@ export default function PhotoContestScreen() {
             </View>
           );
         })}
+
+        {/* Older weeks are fetched only when asked for. Loading the lot
+            on open is what made this tab so expensive. */}
+        {!loading && more && (
+          <TouchableOpacity
+            style={styles.olderBtn}
+            activeOpacity={0.7}
+            onPress={() => setWeeksBack((w) => w + WEEKS_AT_A_TIME)}>
+            <Text style={styles.olderText}>See older weeks</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
       {/* ── Full screen photo ──────────────────────────────── */}
@@ -465,7 +518,14 @@ export default function PhotoContestScreen() {
                     <Text style={styles.videoLabel}>Tap to play</Text>
                   </TouchableOpacity>
                 ) : (
-                  <Image source={{ uri: viewing.photo_url }} style={styles.viewerPhoto} resizeMode="contain" />
+                  <ExpoImage
+                    source={{ uri: viewing.photo_url }}
+                    placeholder={viewing.thumb_url ? { uri: viewing.thumb_url } : undefined}
+                    style={styles.viewerPhoto}
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
+                    transition={120}
+                  />
                 )}
 
                 <View style={styles.viewerFooter}>
@@ -522,6 +582,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, marginBottom: 12,
   },
   weekTitle:  { fontSize: 20, fontWeight: '700', color: C.ink, letterSpacing: -0.4 },
+  olderBtn:  { marginTop: 18, marginHorizontal: 20, paddingVertical: 13, borderRadius: 99, borderWidth: 1, borderColor: C.borderMd, alignItems: 'center' },
+  olderText: { fontSize: 14, fontWeight: '600', color: C.ink },
+
   thisWeekPill: { backgroundColor: C.greenBg, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   thisWeekText: { fontSize: 11, fontWeight: '700', color: C.green, letterSpacing: 0.6 },
   closedText:   { fontSize: 13, color: C.inkMid },

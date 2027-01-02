@@ -21,6 +21,7 @@ import * as WebBrowser from 'expo-web-browser';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '@/lib/supabase';
+import { uploadPhoto, versioned } from '@/lib/images';
 import { useAuth } from '@/context/AuthContext';
 
 // ── Design tokens ──────────────────────────────────────────────
@@ -126,13 +127,11 @@ export default function ProfileScreen() {
 
   const uploadAvatar = async (uri: string): Promise<string | null> => {
     try {
-      const ext = uri.split('.').pop() ?? 'jpg';
-      const fileName = `avatars/${user!.id}.${ext}`;
-      const arrayBuffer = await (await fetch(uri)).arrayBuffer();
-      const { error } = await supabase.storage
-        .from('photos').upload(fileName, arrayBuffer, { contentType: `image/${ext}`, upsert: true });
-      if (error) throw error;
-      return supabase.storage.from('photos').getPublicUrl(fileName).data.publicUrl;
+      // An avatar is shown at 40 points square, so a thumbnail of it
+      // would still be larger than it is drawn. One file is enough.
+      const { url } = await uploadPhoto(uri, `avatars/${user!.id}.jpg`, { thumb: false });
+      // Always the same path, so the URL has to change when the photo does.
+      return versioned(url);
     } catch { return null; }
   };
 
@@ -151,14 +150,9 @@ export default function ProfileScreen() {
     setSavingFamilyPhoto(true);
     try {
       const uri = picked.assets[0].uri;
-      const ext = uri.split('.').pop() ?? 'jpg';
-      const path = `family/${profile!.family_id}.${ext}`;
-      const bytes = await (await fetch(uri)).arrayBuffer();
-      const { error: upErr } = await supabase.storage
-        .from('photos').upload(path, bytes, { contentType: `image/${ext}`, upsert: true });
-      if (upErr) throw upErr;
+      const up = await uploadPhoto(uri, `family/${profile!.family_id}.jpg`, { thumb: false });
       // Cache-bust, or every device keeps showing the previous photo.
-      const url = `${supabase.storage.from('photos').getPublicUrl(path).data.publicUrl}?v=${Date.now()}`;
+      const url = versioned(up.url);
       const { error } = await supabase.from('families').update({ photo_url: url }).eq('id', profile!.family_id);
       if (error) throw error;
       setFamily((f) => (f ? { ...f, photo_url: url } : f));

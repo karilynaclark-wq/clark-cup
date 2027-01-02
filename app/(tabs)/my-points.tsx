@@ -25,6 +25,7 @@ import {
 } from '@/lib/quickAdds';
 import { EARN_RULES, rateOf, type EarnRule } from '@/lib/earnRules';
 import { pointLabel } from '@/lib/points';
+import { uploadPhoto as uploadSized } from '@/lib/images';
 import { useAuth } from '@/context/AuthContext';
 import FamilyLogo from '@/components/FamilyLogo';
 import ProfileButton from '@/components/ProfileButton';
@@ -260,13 +261,9 @@ export default function PointsScreen() {
 
   const uploadPhoto = async (uri: string, folder = 'submissions'): Promise<string | null> => {
     try {
-      const ext = uri.split('.').pop() ?? 'jpg';
-      const fileName = `${folder}/${Date.now()}.${ext}`;
-      const arrayBuffer = await (await fetch(uri)).arrayBuffer();
-      const { error } = await supabase.storage
-        .from('photos').upload(fileName, arrayBuffer, { contentType: `image/${ext}` });
-      if (error) throw error;
-      return supabase.storage.from('photos').getPublicUrl(fileName).data.publicUrl;
+      // Proof for a points request: looked at once, by one person.
+      const { url } = await uploadSized(uri, `${folder}/${Date.now()}.jpg`, { thumb: false });
+      return url;
     } catch { return null; }
   };
 
